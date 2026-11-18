@@ -6,7 +6,7 @@ Status: **proposto**. Nenhuma rota de negócio está implementada ainda. Só `GE
 
 ## Convenções
 
-- **Prefixo:** `/api` (mesmo padrão do praxis.psi). O proxy do front remove o prefixo antes de chegar no back. Exemplo: o navegador chama `/api/conferencias`, o back recebe `/conferencias`.
+- **Prefixo:** `/api` (mesmo padrão do praxis.psi). **Proposta:** o proxy do front remove o prefixo antes de chegar no back. Exemplo: o navegador chama `/api/conferencias`, o back recebe `/conferencias`. Hoje `main.ts` não tem prefixo global, então as rotas do back são escritas sem `/api`.
 - **Formato:** JSON em UTF-8. Datas em ISO 8601 (`2026-11-18T14:30:00.000Z`).
 - **Valores monetários:** sempre string decimal (ex.: `"1234.56"`). Nunca número de ponto flutuante.
 - **Identificadores:** string opaca. Não expor sequências do banco.
@@ -19,7 +19,7 @@ Status: **proposto**. Nenhuma rota de negócio está implementada ainda. Só `GE
 - Toda requisição que altera estado (`POST`, `PUT`, `PATCH`, `DELETE`) precisa de:
   1. header `Origin` (ou `Referer`) igual à origem permitida;
   2. header `X-CSRF-Token` igual ao valor do cookie `praxis_csrf`.
-- Falha de CSRF responde `403 csrf_invalido` antes de qualquer consulta ao banco.
+- Falha de CSRF responde `403 CSRF_INVALIDO` antes de qualquer consulta ao banco.
 
 ### Erro padrão
 
@@ -33,19 +33,20 @@ Toda resposta de erro tem o formato:
 
 Códigos previstos:
 
+Todos os códigos são `UPPER_SNAKE_CASE`, um estilo só.
+
 | HTTP | codigo | Quando |
 |------|--------|--------|
-| 400 | `validacao` | corpo ou parâmetro inválido |
-| 401 | `nao_autenticado` | sem sessão válida |
-| 401 | `credenciais_invalidas` | e-mail ou senha errados (mesma mensagem para os dois, sem dizer qual) |
-| 403 | `csrf_invalido` | Origin ou X-CSRF-Token ausente ou diferente |
-| 403 | `sem_modulo` | usuário sem o módulo exigido pela rota |
-| 404 | `nao_encontrado` | id inexistente ou de outro escritório (mesma resposta: não vaza existência) |
-| 409 | `estado_invalido` | ação não permitida no estado atual (ex.: reprocessar documento já calculado) |
-| 413 | `envio_grande` | mais de 200 arquivos no envio, ou arquivo acima de 5 MB |
-| 415 | `tipo_nao_suportado` | arquivo que não é XML |
+| 400 | `VALIDACAO` | corpo ou parâmetro inválido |
+| 401 | `NAO_AUTENTICADO` | sem sessão válida |
+| 401 | `CREDENCIAIS_INVALIDAS` | e-mail ou senha errados (mesma mensagem para os dois, sem dizer qual) |
+| 403 | `CSRF_INVALIDO` | Origin ou X-CSRF-Token ausente ou diferente |
+| 403 | `MODULO_NAO_CONTRATADO` | usuário sem o módulo exigido pela rota |
+| 404 | `NAO_ENCONTRADO` | id inexistente ou de outro escritório (mesma resposta: não vaza existência) |
+| 409 | `ESTADO_INVALIDO` | ação não permitida no estado atual (ex.: reprocessar documento já calculado) |
+| 413 | `LIMITE_ARQUIVOS` | mais de 200 arquivos no envio inteiro. Erro do pedido todo: nenhum arquivo é processado |
 
-Erro de **item** e de **documento** não usa HTTP de erro: vem como estado dentro da resposta de consulta (ver "Estados").
+Erros de **arquivo** não são HTTP de erro. Arquivo que não serve (XML inválido, tipo fora do escopo, maior que 5 MB) entra na conferência como documento `rejeitado`, com `motivo` (ver abaixo). Erro de **item** e de **documento** também vem como estado dentro da resposta de consulta (ver "Estados").
 
 ## Autenticação
 
@@ -58,7 +59,7 @@ Corpo:
 ```
 
 - `204 No Content` com `Set-Cookie` de `praxis_acesso` (httpOnly) e `praxis_csrf`.
-- `401 credenciais_invalidas`.
+- `401 CREDENCIAIS_INVALIDAS`.
 
 ### `POST /auth/logout`
 
@@ -78,7 +79,7 @@ Resposta `200`:
 }
 ```
 
-- `401 nao_autenticado` sem sessão.
+- `401 NAO_AUTENTICADO` sem sessão.
 - `modulos` lista os módulos liberados ao usuário (ex.: `conferencia`). Quais módulos existem é pendência abaixo.
 
 ## Clientes
@@ -102,7 +103,7 @@ Corpo:
 ```
 
 - Resposta `201`: o objeto criado, mesmo formato do item da listagem.
-- `400 validacao` se CNPJ não tiver 14 dígitos ou for inválido pelo dígito verificador.
+- `400 VALIDACAO` se CNPJ não tiver 14 dígitos ou for inválido pelo dígito verificador.
 - CNPJ e XML nunca entram em log. Log só traz o id interno.
 
 ## Conferências
@@ -113,15 +114,15 @@ Uma conferência é um envio de notas XML para verificação do cálculo de impo
 
 Multipart, campo `arquivos[]` (repetível).
 
-- Limites: até **200 arquivos** por envio e **5 MB** por arquivo.
-- Tipos aceitos: NF-e e NFS-e padrão nacional, **só notas de saída**.
+- Limites: até **200 arquivos** por envio (`LIMITE_ARQUIVOS`, HTTP 413) e **5 MB** por arquivo (`ARQUIVO_GRANDE`, documento `rejeitado`).
+- Tipos aceitos: NF-e e NFS-e padrão nacional, **só notas de saída**. Fora disso: `TIPO_NAO_SUPORTADO`, documento `rejeitado`.
 - Resposta `201`:
 
 ```json
 { "id": "conf_01" }
 ```
 
-- `413 envio_grande` e `415 tipo_nao_suportado` são erros do envio inteiro. Arquivo individual inválido (XML malformado, nota de entrada, tipo fora do escopo) **não** falha o envio: vira documento com estado `rejeitado` e `motivo`.
+- `413 LIMITE_ARQUIVOS` é o único erro HTTP do envio. Arquivo individual inválido **não** falha o envio: vira documento com estado `rejeitado` e `motivo`.
 
 ### `GET /conferencias`
 
@@ -177,14 +178,14 @@ Resposta `200`:
 
 - `tipo`: `nfe` ou `nfse`.
 - `aviso` é **fixo** e aparece em toda tela de resultado: `cálculo simulado, apoio ao contador`.
-- `motivo` do documento: preenchido quando `rejeitado` ou `falha_temporaria`; senão `null`.
+- `motivo` do documento: enum, preenchido quando `rejeitado`; senão `null`. Valores: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO`, `ARQUIVO_GRANDE`. Em `falha_temporaria` o motivo fica `null`.
 - `mensagem` do item: preenchida quando `erro` (código da calculadora, ex.: `REG-...` ou `VSN-...`); senão `null`.
 - `valorCalculado` é `null` quando o item não chegou a ser calculado.
-- `404 nao_encontrado` para id de outro escritório.
+- `404 NAO_ENCONTRADO` para id de outro escritório.
 
 ### `POST /conferencias/:id/documentos/:docId/reprocessar`
 
-- Só aceita documento em `rejeitado` ou `falha_temporaria`. Outro estado: `409 estado_invalido`.
+- Só aceita documento em `rejeitado` ou `falha_temporaria`. Outro estado: `409 ESTADO_INVALIDO`.
 - Resposta `202 Accepted`, sem corpo. O front consulta `GET /conferencias/:id` para ver o novo estado.
 - Exige CSRF.
 
@@ -192,7 +193,7 @@ Resposta `200`:
 
 - `200` com `Content-Type: text/csv; charset=utf-8` e `Content-Disposition: attachment`.
 - Uma linha por item. Colunas e ordem serão definidas na tarefa de exportação.
-- `404 nao_encontrado` para conferência de outro escritório.
+- `404 NAO_ENCONTRADO` para conferência de outro escritório.
 
 ## Estados
 
@@ -203,7 +204,7 @@ Resposta `200`:
 | `pendente` | recebido, ainda não enviado à calculadora |
 | `processando` | calculadora em andamento |
 | `calculado` | todos os itens foram processados (podem ter `erro` individual) |
-| `rejeitado` | arquivo fora do escopo ou inválido. Não foi calculado. Não entra na calculadora |
+| `rejeitado` | arquivo fora do escopo ou inválido (`motivo`: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO` ou `ARQUIVO_GRANDE`). Não foi calculado. Não entra na calculadora |
 | `falha_temporaria` | calculadora fora do ar depois de 2 tentativas. **Nunca** vira divergência |
 
 ### Item
@@ -227,5 +228,5 @@ Resposta `200`:
 2. Colunas do CSV de exportação.
 3. Campos de item além dos listados acima.
 4. Valores de `status` da conferência (`processando`, `concluida`) e a regra que os define.
-5. Lista final de códigos de erro: `sem_modulo`, `estado_invalido` e `envio_grande` são propostos.
+5. Lista final de códigos de erro: `MODULO_NAO_CONTRATADO` e `ESTADO_INVALIDO` são propostos.
 6. Nomes dos módulos em `modulos`.
