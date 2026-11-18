@@ -1,0 +1,18 @@
+# Infra local SO DE DESENVOLVIMENTO. As senhas (postgres-dev e as dos roles em
+# docker/initdb/01-roles.sql) são públicas e fixas: nunca usar em produção.
+# Porta 5437 para não colidir com o Postgres do praxis.psi (5436).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres-dev
+    # Só 127.0.0.1: '5437:5432' publicaria em 0.0.0.0 e no Linux o Docker passa por cima
+    # do ufw. Com senhas públicas, a rede local inteira entraria.
+    ports:
+      - '127.0.0.1:5437:5432'
+    volumes:
+      - praxis_contab_pgdata:/var/lib/postgresql/data
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+
+volumes:
+  praxis_contab_pgdata:
