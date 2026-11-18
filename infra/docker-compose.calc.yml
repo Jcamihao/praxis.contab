@@ -1,0 +1,39 @@
+# Calculadoras RTC (Receita Federal) em containers, rede interna praxis-contab.
+# Portas publicadas só em 127.0.0.1 (teste local do spike). Em produção, sem "ports:": o app acessa pela rede.
+#
+# Subir (a partir de app/infra/):
+#   docker compose -f docker-compose.calc.yml up -d --build
+#
+# Os contextos apontam para os clones read-only em repos/ (praxis.contab/repos).
+
+name: praxis-calc
+
+services:
+  calc-regime-regular:
+    build:
+      context: ../../repos/calculadora-rtc-regime-regular
+      dockerfile: ../../app/infra/calc-regime-regular/Dockerfile
+    image: praxis-calc-regime-regular:1.6.1
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      - praxis-contab
+    restart: unless-stopped
+
+  calc-simples-nacional:
+    build:
+      context: ../../repos/calculadora-rtc-simples-nacional
+      dockerfile: ../../app/infra/calc-simples-nacional/Dockerfile
+      additional_contexts:
+        flyway-src: ../../repos/calculadora-rtc-regime-regular
+    image: praxis-calc-simples-nacional:0.0.6
+    ports:
+      - "127.0.0.1:8082:8082"
+    networks:
+      - praxis-contab
+    restart: unless-stopped
+
+networks:
+  praxis-contab:
+    name: praxis-contab
+    driver: bridge
