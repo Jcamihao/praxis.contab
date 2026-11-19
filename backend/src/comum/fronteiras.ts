@@ -13,10 +13,9 @@ export function verificarFronteiras(raizSrc: string): string[] {
   for (const pasta of pastas) {
     for (const arquivo of listarTs(join(raizSrc, pasta))) {
       const conteudo = readFileSync(arquivo, 'utf8');
-      for (const importacao of importacoesRelativas(conteudo)) {
-        const alvo = relative(raizSrc, resolve(dirname(arquivo), importacao))
-          .split(sep)
-          .join(posix.sep);
+      for (const importacao of importacoes(conteudo)) {
+        const alvo = alvoRelativoASrc(raizSrc, arquivo, importacao);
+        if (alvo === undefined) continue;
         const destino = alvo.split(posix.sep)[0];
         if (destino === pasta || !pastas.includes(destino)) continue;
         if (alvo === destino || alvo === `${destino}/index`) continue;
@@ -29,6 +28,27 @@ export function verificarFronteiras(raizSrc: string): string[] {
   return violacoes;
 }
 
+// Caminho do alvo relativo a raizSrc, sem extensao. Cobre import relativo e o atalho 'src/...'
+// (tsconfig tem baseUrl './'). Pacote de node_modules (e o que nao resolve para dentro de src): undefined.
+function alvoRelativoASrc(
+  raizSrc: string,
+  arquivo: string,
+  importacao: string,
+): string | undefined {
+  let alvo: string;
+  if (/^\.{1,2}\//.test(importacao)) {
+    alvo = relative(raizSrc, resolve(dirname(arquivo), importacao));
+  } else if (importacao.startsWith('src/')) {
+    alvo = importacao.slice('src/'.length);
+  } else {
+    return undefined;
+  }
+  return alvo
+    .split(sep)
+    .join(posix.sep)
+    .replace(/\.(?:js|ts)$/, '');
+}
+
 function listarTs(dir: string): string[] {
   return readdirSync(dir).flatMap((nome) => {
     const caminho = join(dir, nome);
@@ -37,9 +57,11 @@ function listarTs(dir: string): string[] {
   });
 }
 
-// Especificadores relativos de import, export from, import(), require() e jest.mock().
-function importacoesRelativas(conteudo: string): string[] {
+// Especificadores de import, export from, import(), require(), import x = require() e jest.*(...) (mock,
+// requireActual, doMock...), com aspas simples, duplas ou crase. Template com ${} entra como texto:
+// '../prisma/${x}' vira o segmento '${x}' dentro de prisma, ou seja, arquivo interno.
+function importacoes(conteudo: string): string[] {
   const padrao =
-    /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bjest\.mock\s*\(\s*|\bimport\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
-  return [...conteudo.matchAll(padrao)].map((m) => m[1]);
+    /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|\bjest\.\w+\s*\(\s*|\bimport\s*)(?:'([^']+)'|"([^"]+)"|`([^`]+)`)/g;
+  return [...conteudo.matchAll(padrao)].map((m) => m[1] ?? m[2] ?? m[3]);
 }
