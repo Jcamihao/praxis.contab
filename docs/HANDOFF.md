@@ -14,15 +14,15 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 - **Caminho local:** `/home/caminhao/coding/praxis./praxis.contab/app`
 - **Remoto:** sem remoto. Push não feito (nem possível ainda).
 - **Convenção de commit:** prosa em português, primeira linha no formato `tipo: descrição` (`chore:`, `docs:`, `feat:`, `fix:`). Commit termina com a linha `Co-Authored-By` do harness.
-- **Estado do git:** branch `feat/auth-modulos` com os commits da Tarefa 3 (auth, módulos, fronteira, docs). Não mergeada em `develop` ainda (aguardando revisão). Ver "Onde parou".
+- **Estado do git:** branch `feat/nucleo-integracao-rtc` com os commits da Tarefa 4 (núcleo `integracao-rtc`). Tarefas 0 a 3 já estão em `develop`. Ver "Onde parou".
 
 ### Branch de trabalho
 
-- **Branch atual:** `feat/auth-modulos`
+- **Branch atual:** `feat/nucleo-integracao-rtc`
 - **Tipo:** feat
-- **Base:** `develop` (`develop` já tem as Tarefas 0 a 2, merge `925e7f3`)
+- **Base:** `develop` (`develop` já tem as Tarefas 0 a 3, merge `486e279`)
 - **No remoto:** não (sem remoto configurado)
-- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/auth-modulos`. Se divergir, avisar antes de qualquer commit.
+- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/nucleo-integracao-rtc`. Se divergir, avisar antes de qualquer commit.
 
 ### Últimos commits relevantes
 
@@ -80,7 +80,8 @@ npm run start:dev
 Medidos em `app/backend` na Tarefa 2 (branch `feat/schema-rls`), com `.env` carregado (`set -a; . ./.env; set +a`):
 
 - `npm run build`, `npm run lint`, `npm run format:check`: verdes (ver número na seção "Onde parou").
-- `npm test`: ver "Onde parou" para o total atual. Testes de auth, módulos e fronteira precisam do banco no ar, como os de RLS.
+- `npm test`: 10 suítes, 235 testes, verde (com o Postgres do compose no ar e migrado). Testes de auth, módulos e fronteira precisam do banco no ar, como os de RLS.
+- `npm run test:contrato`: teste de contrato `@contrato` contra as calculadoras reais (5 testes, verdes). Fica FORA do `npm test`. Precisa dos containers no ar, em `app/`: `export DOCKER_CONFIG=<dir com config vazia>; docker compose -f infra/docker-compose.calc.yml up -d --no-build` (portas 127.0.0.1:8080 regime e 127.0.0.1:8082 Simples). Sem os containers, falha (sem skip). Ao terminar: `docker compose -f infra/docker-compose.calc.yml down`.
 
 Armadilhas:
 - `pkill -f` pode matar o próprio shell que o chamou. Usar PID guardado.
@@ -104,7 +105,16 @@ Armadilhas:
 
 ## 6. Onde parou
 
-- **Tarefas 0 a 2 em `develop`.**
+- **Tarefas 0 a 3 em `develop`.**
+- **Tarefa 4 (núcleo `integracao-rtc`), branch `feat/nucleo-integracao-rtc`, não mergeada em `develop`:**
+  - `backend/src/integracao-rtc/`: `RtcFacade` (crt 1 vai para o Simples Nacional, crt 3 para o regime regular), clientes HTTP com `fetch` nativo, retry (3 chamadas, espera 200 ms x tentativa, só em rede, timeout de 10 s e 502/503/504), `AliquotasService` (cache por data, UF e município), `CacheComValidade` (versão da calculadora, 5 min). Sem Prisma e sem persistência.
+  - 4xx nunca retenta e vira `RtcContratoError` (só os códigos). Calculadora fora do ar vira `RtcIndisponivelError`. Erro de item vira `ERRO` no item e não derruba o lote.
+  - `aliquotasNominais` só a partir de `2027-01-01` (borda testada). No banco atual isso dá 404 na calculadora (ver "Desafios").
+  - Testes: `npm test` com 55 novos (83 em `src/integracao-rtc`, servidor HTTP falso em `backend/test/apoio/servidor-rtc-falso.ts`). Contrato real: `backend/test/contrato-rtc.spec.ts`, 5 testes verdes contra os containers, com os valores exatos do golden do regime regular (CBS/IBS dos itens 1 a 3 e REG-011 no item 4).
+  - Mutantes: 41 na revisão, incluindo os 5 do brief (retry, ECONNREFUSED, timeout por chamada, espera injetável, TTL da versão, chave do cache de alíquotas, fuso da data, mapeamento das alíquotas, nObj x numero, estado desconhecido, dinheiro como número etc.): todos quebram teste, exceto 1 equivalente (limite por `content-length`, coberto pela checagem do tamanho lido). Evidência em `app/.superpowers/sdd/2026-11-18-praxis-contab-nucleo-conferencia/task-4-review.md`.
+  - Data do fato gerador: vale a data de calendário do próprio `dhFatoGerador`, no fuso escrito nele (`2026-12-31T23:30:00-03:00` é 2026-12-31, mesmo sendo 2027-01-01 em UTC). É o que a calculadora faz (`OffsetDateTime.toLocalDate()`), então o núcleo e ela não discordam. Testado nas duas direções.
+  - Resposta 200 fora do formato (sem `objetos`, `null`, versão ausente, dinheiro como número JSON, corpo acima de 5 MB) vira `RtcContratoError`, nunca sucesso vazio. Estado de item desconhecido vira `ERRO` com código `ESTADO_INESPERADO`. Entrada inválida (data, uf, município, codigoUf, id, itens) lança `RtcEntradaInvalidaError` sem chamar a calculadora.
+  - Contrato `ItemRtc` ganhou três campos opcionais do Simples (`cAtivSN`, `pIBSSN`, `pCBSSN`). O `conferencia` precisa fornecê-los quando crt for 1.
 - **Tarefa 3 (auth, CSRF e contratação por módulo), branch `feat/auth-modulos`, não mergeada em `develop`:**
   - Login `POST /auth/login` (e-mail e senha, bcrypt; usuário inexistente gasta o mesmo hash). Cookies `praxis_acesso` (JWT HS256 de 8 h, httpOnly) e `praxis_csrf` (32 bytes em hex, legível pelo JS).
   - `POST /auth/logout` (limpa os cookies) e `GET /auth/me` (dados do usuário e módulos ativos do próprio escritório).
@@ -128,10 +138,10 @@ Armadilhas:
 
 Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 
-1. Revisão e merge da Tarefa 3 em `develop` (`git merge --no-ff`, apagar a branch). Fica pendente de aprovação do dono nesta sessão.
-2. Próxima tarefa do plano: clientes e conferência (módulo `conferencia`, que usará `@ModuloRequerido('conferencia')`).
-3. Antes de `conferencia`: fechar as pendências do contrato (seção "Pendências do contrato").
-4. Dependências externas: decisão do dono sobre o banco do Simples Nacional e sobre o regime `2` (seção 9).
+1. Revisão da Tarefa 4 pelo agente principal (diff, testes, integração). Depois, merge `--no-ff` em `develop` e apagar a branch `feat/nucleo-integracao-rtc`, conforme o fluxo de git.
+2. Próxima tarefa do plano: módulo `conferencia` (usará `@ModuloRequerido('conferencia')` e `RtcFacade` via `index.ts`).
+3. Antes de `conferencia`: decidir a origem das alíquotas de 2027 (ver "Desafios") e de `cAtivSN`, `pIBSSN` e `pCBSSN` para o Simples.
+4. Dependências externas: decisão do dono sobre o banco do Simples Nacional, sobre o regime `2` (seção 9) e sobre o `tpDoc` do Simples em 2026 (ver "Desafios").
 
 ## 8. Desafios e riscos
 
@@ -217,3 +227,25 @@ Não decidir sozinho. Perguntar:
 - Relatórios das tarefas: `app/.superpowers/sdd/2026-11-18-praxis-contab-nucleo-conferencia/task-N-report.md`
 - Calculadoras (como subir, portas, achados do spike): `app/infra/SPIKE.md`
 - Padrões de referência: `praxis.psi/backend/src/auth/` (auth, CSRF, cookies) e `praxis.psi/docker/initdb/01-roles.sql`
+
+## 9b. Achados do contrato real (Tarefa 4, verificados ao vivo)
+
+- Regime regular: `versao` é obrigatório no corpo (sem ele, 422 `VAL-001`). É a "versão do ROC" (registro da operação), texto livre sem validação de conteúdo, e não a versão da calculadora (essa vem de `GET /versao` e entra em `ResultadoRtc.versao`). O núcleo envia `1.0.0`, o valor do exemplo da documentação da calculadora.
+- Regime regular: o endpoint de observabilidade responde 200 mesmo com item em erro (`estadoItem` `INCONSISTENCIA_ENTRADA`, `erros[].code/detail`). Os itens vêm em `objetos[]` com `nObj`, não `numero`. Em 2026 o estado de sucesso vem como `CALCULADO`.
+- Regime regular: `memoriaCalculo` fica em cada grupo (`gIBSUF`, `gIBSMun`, `gCBS`), não no topo.
+- Regime regular: `impostoSeletivo` enviado com `cClassTrib` 000001 não gerou bloco `IS` na resposta de 2026. O mapeamento `vIs` = `tribCalc.IS.vIS` NÃO foi verificado ao vivo (só tem teste unitário contra resposta falsa que traz o bloco IS; o campo é serializado como string pela calculadora, conforme o código-fonte dela).
+- Simples: exige `valorImpostoSeletivo` (`0.00` quando não há IS, senão VSN-003), `pIBSSN` e `pCBSSN` (VSN-004/006) e `tpDoc` (VSN-014). CRT 1 com `tpRegimeIBSCBS` 2 vira 422 VSN-018. Sem `tpRegimeIBSCBS`, CRT 1 calcula.
+- Simples: `cAtivSN` ausente, desconhecido ou inadmissível vira `NAO_CALCULADO` sem erro. O núcleo mapeia isso para `ERRO` com código `NAO_CALCULADO`.
+- Simples: saída usa `tribCalc.vIBSSN`, `vCBSSN` e `IS.valor`. Não há `memoriaCalculo`.
+- Simples: `tpDoc` 55 e 65 só têm vigência a partir de 2027 no banco gerado. Em 2026, o cálculo responde 422 `VSN-015`. Em 2027, tpDoc 91 gera `NAO_CALCULADO`.
+- Alíquotas (regime): 2026 responde (uniao 0.9, UF 43 0.1, município 4314902 0.0). Em 2027 responde 404 `aliquota-nao-encontrada`, então o caminho de 2027 com dados reais não funciona neste banco.
+
+## 9c. Desafios novos (Tarefa 4)
+
+- **Alíquotas de 2027 sem fonte:** o núcleo busca as alíquotas nas calculadoras, e elas não existem para 2027 neste banco. Uma operação com fato gerador em 2027 falha com `RtcContratoError` (404) até existir banco com 2027 ou outra fonte de alíquota.
+- **Simples em 2026:** o banco gerado não aceita tpDoc 55 nem 65 para 2026. A conferência de 2026 pelo Simples depende do banco.
+- **`tpRegimeIBSCBS` no Simples:** omitido para CRT 1. A NT 2026.005 não está no clone. A escolha se apoia nas validações da calculadora (VSN-018) e no teste ao vivo, não no texto da NT.
+- **Datas do contrato real:** o golden do regime regular usa 2026 (o banco não tem alíquotas de 2027) e o do Simples usa 2027 (o tpDoc só tem vigência a partir de 2027). Por isso nenhum teste real exercita o caminho de 2027 com `aliquotasNominais`; só o servidor falso cobre.
+- **Entradas do Simples não deriváveis do XML:** `cAtivSN`, `pIBSSN` e `pCBSSN` (e o `tpDoc` do Simples) não saem do XML da nota. O `conferencia` precisa de outra fonte (cadastro do cliente/anexo do Simples) antes de usar crt 1; sem `cAtivSN` o item volta `ERRO` `NAO_CALCULADO`.
+- **`valorImpostoSeletivo` fixo em `0.00`:** o `ItemRtc` não tem IS. Operação com IS no Simples sai com IS zerado.
+

@@ -10,6 +10,7 @@
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",
     "test": "jest",
+    "test:contrato": "jest --testPathIgnorePatterns=/node_modules/ --testPathPatterns=contrato-rtc",
     "lint": "eslint \"{src,test}/**/*.ts\"",
     "lint:fix": "eslint \"{src,test}/**/*.ts\" --fix",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -78,6 +79,10 @@
     "roots": [
       "<rootDir>/src",
       "<rootDir>/test"
+    ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "contrato-rtc\\.spec\\.ts$"
     ]
   }
 }
