@@ -78,7 +78,7 @@ Medidos em `app/backend` na Tarefa 2 (branch `feat/schema-rls`), com `.env` carr
 
 - `npm run build`: verde.
 - `npm run lint`: verde.
-- `npm test`: verde, 3 suítes e 37 testes (`rls.spec.ts` com 30, `env.spec.ts` e `saude/saude.spec.ts` com 7). Saída sem warning.
+- `npm test`: verde, 3 suítes e 46 testes (`rls.spec.ts` com 39, `env.spec.ts` e `saude/saude.spec.ts` com 7). Saída sem warning.
 - Smoke da Tarefa 1 (`GET /saude` com `node dist/main.js`): verificado naquela tarefa, não repetido na Tarefa 2.
 - Banco: `praxis_app` e `praxis_owner` conectam; `praxis_app` com `rolbypassrls = f` e `rolsuper = f` (conferido pelo próprio teste de RLS).
 
@@ -108,13 +108,13 @@ Armadilhas:
 - **Feito na Tarefa 2 (branch `feat/schema-rls`, não mergeada em `develop`):**
   - Schema Prisma (7 tabelas: Escritorio, Usuario, ModuloContratado, Cliente, Conferencia, Documento, ConferenciaItem) e migration base com CHECKs, GRANTs mínimos (sem DELETE para `praxis_app`) e RLS `ENABLE` + `FORCE` com policy `escritorio_proprio` em todas. Usuario tem também `usuario_login` (SELECT por e-mail, para o login).
   - `PrismaService` (conexão como praxis_app) e `TenantPrismaService` com `comEscritorio` e `comLogin`. São os únicos lugares com `set_config`, sempre `LOCAL` dentro de transação.
-  - `rls.spec.ts` (30 testes) escrito antes da implementação (RED: módulo ausente; depois GREEN).
+  - `rls.spec.ts` (39 testes após a revisão) escrito antes da implementação (RED: módulo ausente; depois GREEN).
   - Mutantes rodados e restaurados (evidência no relatório da tarefa).
 - **Decisões de schema tomadas nesta tarefa (não estavam no brief literal):**
   - FK composta `(conferenciaId, escritorioId)` de Documento para Conferencia, e de ConferenciaItem para Conferencia e Documento, com `UNIQUE(id, escritorioId)` no pai. Garante que filho e pai são do mesmo escritorio, o que a RLS sozinha não garante (a checagem de FK ignora RLS).
   - FK simples de cada `escritorioId` para `Escritorio(id)`. Escritorio é a raiz do tenant, não outro módulo.
   - CHECKs extras: `Usuario.email` minúsculo, `Cliente.uf` com 2 caracteres, `Cliente.cnpj` e `Documento.emitenteCnpj` com 14 dígitos, `Cliente.municipio` com 7 dígitos.
-- **Verificado:** build, lint e 37 testes verdes; os três mutantes do brief com evidência; `prisma migrate deploy` aplicado como `praxis_owner`.
+- **Verificado:** build, lint e 46 testes verdes; os três mutantes do brief com evidência; `prisma migrate deploy` aplicado como `praxis_owner`.
 - **Presumido / não verificado:**
   - Não há auth, login nem endpoint de negócio ainda. `comLogin` existe e está testado, mas nenhuma rota o usa.
   - A migration base foi aplicada só no banco de dev local. Não há migration de produção nem teste em outro Postgres.

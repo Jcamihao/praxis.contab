@@ -231,6 +231,139 @@ describe('RLS por escritorio (praxis_app, sujeito a FORCE RLS)', () => {
       ).rejects.toThrow(/row-level security/i);
     });
 
+    // createMany/updateMany nao usam RETURNING. Com INSERT ... RETURNING, a policy de SELECT
+    // (USING) tambem recusa a linha, o que mascara um WITH CHECK ausente ou permissivo.
+    // Estes testes isolam o WITH CHECK: a linha de destino (B) existe, as FKs fecham, e so a
+    // policy pode barrar.
+    it.each([
+      [
+        'Usuario',
+        (tx: Prisma.TransactionClient, B: Fixture) =>
+          tx.usuario.createMany({
+            data: [
+              {
+                escritorioId: B.id,
+                email: `${randomUUID()}@teste.praxis`,
+                senhaHash: 'x',
+              },
+            ],
+          }),
+      ],
+      [
+        'Cliente',
+        (tx: Prisma.TransactionClient, B: Fixture) =>
+          tx.cliente.createMany({
+            data: [
+              {
+                escritorioId: B.id,
+                cnpj: cnpj(),
+                razaoSocial: 'Invasao',
+                crt: 1,
+                uf: 'RJ',
+                codigoUf: 33,
+                municipio: 3304557,
+              },
+            ],
+          }),
+      ],
+      [
+        'Conferencia',
+        (tx: Prisma.TransactionClient, B: Fixture) =>
+          tx.conferencia.createMany({
+            data: [{ escritorioId: B.id, versoes: {} }],
+          }),
+      ],
+      [
+        'Documento',
+        (tx: Prisma.TransactionClient, B: Fixture) =>
+          tx.documento.createMany({
+            data: [
+              {
+                escritorioId: B.id,
+                conferenciaId: B.conferenciaId,
+                tipo: 'NFE',
+                chaveAcesso: chave(),
+                emitenteCnpj: cnpj(),
+                status: 'pendente',
+                hash: '0'.repeat(64),
+                xmlOriginal: '<nfe/>',
+              },
+            ],
+          }),
+      ],
+      [
+        'ConferenciaItem',
+        (tx: Prisma.TransactionClient, B: Fixture) =>
+          tx.conferenciaItem.createMany({
+            data: [
+              {
+                escritorioId: B.id,
+                conferenciaId: B.conferenciaId,
+                documentoId: B.documentoId,
+                numero: 2,
+                cst: '000',
+                cClassTrib: '000001',
+                baseCalculo: '1.0000',
+                estado: 'ok',
+              },
+            ],
+          }),
+      ],
+    ])(
+      'WITH CHECK recusa INSERT sem RETURNING em %s com escritorioId de outro escritorio',
+      async (_t, fn) => {
+        await expect(
+          tenantApp.comEscritorio(A.id, (tx) => fn(tx, B)),
+        ).rejects.toThrow(/row-level security/i);
+      },
+    );
+
+    // A linha movida nasce SEM filhos, de proposito: com filhos, o ON UPDATE CASCADE das FKs
+    // compostas tenta reescrever os filhos e a policy deles barra o UPDATE, mascarando um
+    // WITH CHECK ausente na tabela pai.
+    it.each([
+      [
+        'Conferencia',
+        async (tx: Prisma.TransactionClient, A: Fixture, B: Fixture) => {
+          const nova = await tx.conferencia.create({
+            data: { escritorioId: A.id, versoes: {} },
+          });
+          return tx.conferencia.updateMany({
+            where: { id: nova.id },
+            data: { escritorioId: B.id },
+          });
+        },
+      ],
+      [
+        'Documento',
+        async (tx: Prisma.TransactionClient, A: Fixture, B: Fixture) => {
+          const novo = await tx.documento.create({
+            data: {
+              escritorioId: A.id,
+              conferenciaId: A.conferenciaId,
+              tipo: 'NFE',
+              chaveAcesso: chave(),
+              emitenteCnpj: cnpj(),
+              status: 'pendente',
+              hash: '0'.repeat(64),
+              xmlOriginal: '<nfe/>',
+            },
+          });
+          return tx.documento.updateMany({
+            where: { id: novo.id },
+            data: { escritorioId: B.id, conferenciaId: B.conferenciaId },
+          });
+        },
+      ],
+    ])(
+      'WITH CHECK recusa UPDATE que move linha de %s para outro escritorio',
+      async (_t, fn) => {
+        await expect(
+          tenantApp.comEscritorio(A.id, (tx) => fn(tx, A, B)),
+        ).rejects.toThrow(/row-level security/i);
+      },
+    );
+
     it('UPDATE em linha de outro escritorio afeta zero linhas', async () => {
       const r = await tenantApp.comEscritorio(A.id, (tx) =>
         tx.conferencia.updateMany({
@@ -284,6 +417,31 @@ describe('RLS por escritorio (praxis_app, sujeito a FORCE RLS)', () => {
         WHERE n.nspname = 'public' AND c.relkind = 'r'
           AND has_table_privilege('praxis_app', c.oid, 'DELETE')`;
       expect(linhas).toEqual([]);
+    });
+
+    // TRUNCATE nao passa por RLS: um unico GRANT TRUNCATE esvaziaria a tabela de todos os escritorios.
+    // A matriz exata trava qualquer privilegio a mais (TRUNCATE, TRIGGER, REFERENCES, UPDATE etc).
+    it('matriz de privilegios do praxis_app e exatamente a prevista, em cada tabela', async () => {
+      const esperado: Record<string, string[]> = {
+        Escritorio: ['SELECT'],
+        Usuario: ['INSERT', 'SELECT'],
+        ModuloContratado: ['SELECT'],
+        Cliente: ['INSERT', 'SELECT'],
+        Conferencia: ['INSERT', 'SELECT', 'UPDATE'],
+        Documento: ['INSERT', 'SELECT', 'UPDATE'],
+        ConferenciaItem: ['INSERT', 'SELECT'],
+      };
+      const linhas = await app.$queryRaw<{ tabela: string; priv: string }[]>`
+        SELECT c.relname::text AS tabela, p.priv
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) AS p(priv)
+        WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m','S')
+          AND has_table_privilege('praxis_app', c.oid, p.priv)`;
+      const real: Record<string, string[]> = {};
+      for (const l of linhas) (real[l.tabela] ??= []).push(l.priv);
+      for (const k of Object.keys(real)) real[k].sort();
+      expect(real).toEqual(esperado);
     });
 
     it.each(TODAS_AS_TABELAS)(
@@ -368,6 +526,18 @@ describe('RLS por escritorio (praxis_app, sujeito a FORCE RLS)', () => {
         SELECT current_setting('app.current_escritorio_id', true) AS v`;
       expect(v === null || v === '').toBe(true);
       expect(await umaConexao.cliente.findMany()).toEqual([]);
+    });
+
+    it('depois de comLogin(email de A) terminar, a mesma conexao do pool nao le Usuario', async () => {
+      const lidos = await tenantUmaConexao.comLogin(A.email, (tx) =>
+        tx.usuario.findMany(),
+      );
+      expect(lidos.map((u) => u.email)).toEqual([A.email]);
+
+      const [{ v }] = await umaConexao.$queryRaw<{ v: string | null }[]>`
+        SELECT current_setting('app.login_email', true) AS v`;
+      expect(v === null || v === '').toBe(true);
+      expect(await umaConexao.usuario.findMany()).toEqual([]);
     });
 
     it('set_config fora de transacao nao sobrevive a propria query', async () => {
