@@ -120,3 +120,8 @@ function codigosDoCorpo(texto: string): string[] {
     return [];
   }
 }
+
+// Opções dos clientes: o relógio é injetável para testar a validade do cache.
+export interface OpcoesCliente extends OpcoesHttp {
+  agora?: () => number;
+}
