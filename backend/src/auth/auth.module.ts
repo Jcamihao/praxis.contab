@@ -6,10 +6,12 @@ import { ACESSO_SEGUNDOS, CONFIG_AUTH, lerConfigAuth } from './auth.config';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { CsrfGuard } from './csrf.guard';
+import { ModulosModule } from '../modulos';
 import { JwtAuthGuard } from './jwt-auth.guard';
 
 @Module({
   imports: [
+    ModulosModule,
     // Segredo lido e validado no momento de criar o modulo (nao no import do arquivo).
     JwtModule.registerAsync({
       useFactory: () => ({

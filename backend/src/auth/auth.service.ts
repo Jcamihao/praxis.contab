@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { ErroApi } from '../comum';
+import { ModulosService } from '../modulos';
 import { TenantPrismaService } from '../prisma';
 import type { UsuarioAutenticado } from './jwt-auth.guard';
 
@@ -20,6 +21,7 @@ export class AuthService {
   constructor(
     private readonly tenant: TenantPrismaService,
     private readonly jwt: JwtService,
+    private readonly modulos: ModulosService,
   ) {}
 
   // Devolve o JWT de acesso e o token CSRF. E-mail inexistente e senha errada: mesmo erro.
@@ -47,9 +49,12 @@ export class AuthService {
   }
 
   // Dados do usuario da sessao, lidos dentro do escritorio do token (RLS).
-  async perfil(
-    usuario: UsuarioAutenticado,
-  ): Promise<{ id: string; email: string; escritorioId: string }> {
+  async perfil(usuario: UsuarioAutenticado): Promise<{
+    id: string;
+    email: string;
+    escritorioId: string;
+    modulos: string[];
+  }> {
     const achado = await this.tenant.comEscritorio(usuario.escritorioId, (tx) =>
       tx.usuario.findUnique({
         where: { id: usuario.id },
@@ -59,6 +64,9 @@ export class AuthService {
     if (!achado) {
       throw new ErroApi(401, 'NAO_AUTENTICADO', 'Sessão ausente ou expirada.');
     }
-    return achado;
+    return {
+      ...achado,
+      modulos: await this.modulos.listarAtivos(achado.escritorioId),
+    };
   }
 }
