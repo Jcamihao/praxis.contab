@@ -26,7 +26,7 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 ### Últimos commits relevantes
 
-- Commits da Tarefa 3 em `feat/auth-modulos`: `2450331` (auth, CSRF, cookies), `5ac06f1` (módulos e ModuloGuard), `7b9e722` (fronteira entre módulos), mais o commit de docs.
+- Commits da Tarefa 3 em `feat/auth-modulos`: `2450331` (auth, CSRF, cookies), `5ac06f1` (módulos e ModuloGuard), `7b9e722` (fronteira entre módulos), mais o commit de docs, e os commits de revisão e correção da Tarefa 3 (testes de segurança de auth, `exp` obrigatório no JWT, 413 `CORPO_GRANDE`, fronteira cobrindo `require`, `import()`, `jest.*` e o atalho `src/`).
 - `925e7f3` merge: schema com RLS por escritório e contexto de tenant (Tarefa 2, em `develop`)
 - `46a6ce1` merge: esqueleto do back, contrato da API e handoff (base da Tarefa 2, em `develop`)
 - `d43f9bd` docs: alinha codigos de erro do contrato ao plano
@@ -116,7 +116,7 @@ Armadilhas:
   - `configurarApp` (`src/configurar-app.ts`) é a mesma configuração do `main.ts` e dos testes de integração.
 - **Verificado nesta tarefa:**
   - `npm run build`, `npm run lint`, `npm run format:check`: verdes.
-  - `npm test`: 6 suítes, 78 testes, saída limpa, com o Postgres do compose no ar e migrado.
+  - `npm test`: 7 suítes, 152 testes (após a revisão de segurança da Tarefa 3), saída limpa, com o Postgres do compose no ar e migrado.
   - Os 5 mutantes do brief rodados e restaurados (remover `@ModuloRequerido`, remover `CsrfGuard`, comparação CSRF sempre-true, JWT sem verificar assinatura, import interno de outro módulo). Cada um quebra pelo menos um teste. Evidência no relatório da tarefa.
 - **Presumido / não verificado:**
   - Logout não revoga o JWT: um token copiado continua valendo até expirar (8 h).
@@ -138,8 +138,11 @@ Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 - **Auth stateless:** o JWT não é revogável. Logout só limpa o cookie. Se for preciso revogar na hora (troca de senha, desativar usuário), é preciso checar o banco a cada requisição ou manter lista de revogação.
 - **Usuário desativado ainda entra:** o `JwtAuthGuard` não consulta o banco. Hoje não há como desativar usuário (sem DELETE e sem tela), mas isso precisa ser tratado antes de existir.
 - **Limite de login em memória:** `@nestjs/throttler` guarda contadores no processo. Com mais de uma instância, o limite vale por instância.
+- **Atrás de proxy reverso, configurar `trust proxy`:** o limite de login usa `req.ip`. O Express não confia em `X-Forwarded-For` por padrão (testado: o cabeçalho não burla o limite). Em produção, atrás de nginx ou similar, `req.ip` seria o IP do proxy para todos os clientes: o limite passaria a valer por e-mail para o mundo todo, e qualquer um poderia travar o login de um e-mail alheio com 5 tentativas por minuto. Antes do deploy, ligar `trust proxy` (só com o proxy certo) em `main.ts`.
+- **Limite de login só por IP e e-mail:** um IP pode testar muitos e-mails diferentes (password spraying) sem bater no limite de 5 por minuto. Considerar um segundo limite só por IP antes de produção.
 - **Custo do bcrypt sem fila:** login é limitado por IP e e-mail, mas um atacante com muitos IPs ainda consegue gastar CPU. Vale um teto de hash simultâneo antes de produção.
 - **CORS_ORIGIN tem padrão de dev** (`http://localhost:4200`). Em produção precisa ser definido na env, senão o CSRF aceita a origem errada.
+- **CSRF sem vínculo com a sessão:** o token `praxis_csrf` é aleatório mas não assinado nem ligado ao JWT (double submit). A checagem de Origin cobre isso; subdomínio comprometido que consiga gravar cookie derrubaria só a metade do CSRF.
 - **Logs:** o filtro de erros loga só o nome da classe. Nenhum log deve trazer e-mail, senha, XML ou CNPJ.
 
 - **Calculadora do simples nacional sem o banco oficial.** O banco é gerado por Flyway no build (mesmo processo do CI do repo), não a cópia oficial do bucket OBS. A variável `DB_DOWNLOAD_URL` não tem valor documentado. Risco: resultados podem divergir do oficial.

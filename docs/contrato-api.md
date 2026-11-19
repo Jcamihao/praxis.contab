@@ -47,6 +47,7 @@ Todos os códigos são `UPPER_SNAKE_CASE`, um estilo só.
 | 404 | `NAO_ENCONTRADO` | id inexistente ou de outro escritório (mesma resposta: não vaza existência) |
 | 409 | `ESTADO_INVALIDO` | ação não permitida no estado atual (ex.: reprocessar documento já calculado) |
 | 429 | `RATE_LIMIT` | tentativas demais (login: 5 por minuto por IP e e-mail; a 6a responde 429) |
+| 413 | `CORPO_GRANDE` | corpo JSON maior que o limite do servidor (100 kb). Não vale para o envio de arquivos |
 | 413 | `LIMITE_ARQUIVOS` | mais de 200 arquivos no envio inteiro. Erro do pedido todo: nenhum arquivo é processado |
 
 Erros de **arquivo** não são HTTP de erro. Arquivo que não serve (XML inválido, tipo fora do escopo, maior que 5 MB) entra na conferência como documento `rejeitado`, com `motivo` (ver abaixo). Erro de **item** e de **documento** também vem como estado dentro da resposta de consulta (ver "Estados").
