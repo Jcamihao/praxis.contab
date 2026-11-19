@@ -52,3 +52,8 @@ Em `app/backend/`: `npm run build`, `npm run lint`, `npm test` (os testes de RLS
 
 - Contrato da API: `docs/contrato-api.md`
 - Handoff (estado atual, decisões, pendências): `docs/HANDOFF.md`
+
+## Testes de contrato da RTC
+
+`npm run test:contrato` (em `backend/`) roda o teste `@contrato` contra as calculadoras reais. Não entra no `npm test`. Subir antes os containers a partir de `app/`: `docker compose -f infra/docker-compose.calc.yml up -d --no-build`. Sem os containers, o teste falha.
+
