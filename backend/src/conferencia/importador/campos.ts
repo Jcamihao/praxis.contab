@@ -9,7 +9,10 @@ export const CNPJ = /^\d{14}$/;
 export const UF = /^[A-Z]{2}$/;
 export const MUNICIPIO = /^\d{7}$/;
 export const CODIGO_UF = /^\d{2}$/;
-export const NCM = /^\d{8}$/;
+// NCM no XSD da NF-e: 2 dígitos (capítulo) ou 8.
+export const NCM = /^(\d{2}|\d{8})$/;
+// uCom (TString do XSD, 1 a 6 caracteres): sem espaço nas pontas e sem caractere de controle ASCII.
+export const UNIDADE = /^[!-ÿ](?:[ -ÿ]{0,4}[!-ÿ])?$/;
 export const NBS = /^\d{9}$/;
 export const CST = /^\d{3}$/;
 export const CCLASS_TRIB = /^\d{6}$/;

@@ -13,6 +13,7 @@ import {
   NCM,
   QUANTIDADE,
   UF,
+  UNIDADE,
   cnpjDoEmitente,
   ehObjeto,
   filhos,
@@ -45,7 +46,10 @@ export function extrairNfe(nfe: unknown): DocumentoExtraido {
 
   const emit = objetoObrigatorio(infNFe, 'emit');
   const emitenteCnpj = cnpjDoEmitente(emit);
-  const crt = Number(textoObrigatorioCom(emit, 'CRT', /^[123]$/)) as 1 | 2 | 3;
+  // CRT 4 (MEI) é válido no XSD, mas o contrato do importador só tem 1, 2 e 3: fica de fora.
+  const crtTexto = textoObrigatorioCom(emit, 'CRT', /^[1234]$/);
+  if (crtTexto === '4') tipoNaoSuportado();
+  const crt = Number(crtTexto) as 1 | 2 | 3;
   const uf = textoObrigatorioCom(
     objetoObrigatorio(emit, 'enderEmit'),
     'UF',
@@ -108,7 +112,7 @@ function extrairItens(
       baseCalculo: vBC ?? vProd,
       baseOrigem: vBC !== undefined ? 'vBC' : 'vProd',
       quantidade: textoCom(prod, 'qCom', QUANTIDADE),
-      unidade: textoCom(prod, 'uCom', /^.{1,6}$/),
+      unidade: textoCom(prod, 'uCom', UNIDADE),
     };
 
     const vCbs = textoCom(objeto(gIBS, 'gCBS'), 'vCBS', DECIMAL_13_2);

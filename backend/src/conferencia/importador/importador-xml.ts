@@ -28,12 +28,17 @@ const PARSER = new XMLParser({
 });
 
 export function extrairDocumento(xml: Buffer): DocumentoExtraido {
+  // 0. Só bytes. Qualquer outra coisa (string, null, objeto) é entrada inválida, não erro de programa.
+  if (!ArrayBuffer.isView(xml)) invalido();
+
   // 1. Tamanho antes de tocar no conteúdo.
-  if (xml.length > TAMANHO_MAXIMO)
+  if (xml.byteLength > TAMANHO_MAXIMO)
     throw new XmlRejeitadoError('ARQUIVO_GRANDE');
 
   // 2. Decodificação (BOM, UTF-16, encoding declarado) e rejeição de DTD antes de qualquer parse.
-  const texto = decodificar(xml);
+  const texto = decodificar(
+    Buffer.from(xml.buffer, xml.byteOffset, xml.byteLength),
+  );
   if (DTD_OU_ENTIDADE.test(texto)) invalido();
 
   // 3. Bem formado e um único elemento raiz (o validador aceita dois raízes; conferimos aqui).
