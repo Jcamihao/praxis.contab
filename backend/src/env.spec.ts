@@ -55,4 +55,34 @@ describe('validarEnv', () => {
       /PORT/,
     );
   });
+
+  it('CORS_ORIGIN padrao http://localhost:4200 e COOKIE_SECURE padrao false', () => {
+    const env = validarEnv({ ...ambienteValido });
+    expect(env.CORS_ORIGIN).toBe('http://localhost:4200');
+    expect(env.COOKIE_SECURE).toBe(false);
+  });
+
+  it('COOKIE_SECURE aceita so true ou false', () => {
+    expect(
+      validarEnv({ ...ambienteValido, COOKIE_SECURE: 'true' }).COOKIE_SECURE,
+    ).toBe(true);
+    expect(
+      validarEnv({ ...ambienteValido, COOKIE_SECURE: 'false' }).COOKIE_SECURE,
+    ).toBe(false);
+    expect(() =>
+      validarEnv({ ...ambienteValido, COOKIE_SECURE: 'sim' }),
+    ).toThrow(/COOKIE_SECURE/);
+  });
+
+  it('CORS_ORIGIN precisa ser URL http(s) e guarda so a origem', () => {
+    expect(
+      validarEnv({
+        ...ambienteValido,
+        CORS_ORIGIN: 'https://app.praxis.com.br/',
+      }).CORS_ORIGIN,
+    ).toBe('https://app.praxis.com.br');
+    expect(() =>
+      validarEnv({ ...ambienteValido, CORS_ORIGIN: 'nao-e-url' }),
+    ).toThrow(/CORS_ORIGIN/);
+  });
 });
