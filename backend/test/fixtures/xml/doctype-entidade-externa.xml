@@ -5,9 +5,97 @@
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00">
   <NFe>
     <infNFe Id="NFe43260311222333000181550010000000011000000011" versao="4.00">
+      <ide>
+        <cUF>43</cUF>
+        <cNF>00000001</cNF>
+        <natOp>VENDA DE MERCADORIA</natOp>
+        <mod>55</mod>
+        <serie>1</serie>
+        <nNF>1</nNF>
+        <dhEmi>2027-03-10T10:00:00-03:00</dhEmi>
+        <tpNF>1</tpNF>
+        <idDest>1</idDest>
+        <cMunFG>4314902</cMunFG>
+        <tpImp>1</tpImp>
+      </ide>
       <emit>
+        <CNPJ>11222333000181</CNPJ>
         <xNome>&xxe;</xNome>
+        <enderEmit>
+          <xLgr>RUA EXEMPLO</xLgr>
+          <nro>100</nro>
+          <xBairro>CENTRO</xBairro>
+          <cMun>4314902</cMun>
+          <xMun>MUNICIPIO FICTICIO</xMun>
+          <UF>RS</UF>
+          <CEP>90000000</CEP>
+        </enderEmit>
+        <IE>1234567890</IE>
+        <CRT>1</CRT>
       </emit>
+      <det nItem="1">
+        <prod>
+          <cProd>001</cProd>
+          <xProd>ARROZ FICTICIO</xProd>
+          <NCM>10063021</NCM>
+          <CFOP>5102</CFOP>
+          <uCom>KG</uCom>
+          <qCom>20.0000</qCom>
+          <vUnCom>5.0000000000</vUnCom>
+          <vProd>100.00</vProd>
+        </prod>
+        <imposto>
+          <IBSCBS>
+            <CST>200</CST>
+            <cClassTrib>200003</cClassTrib>
+            <gIBSCBS>
+              <vBC>100.00</vBC>
+              <vIBS>0.10</vIBS>
+              <gCBS>
+                <vCBS>8.80</vCBS>
+              </gCBS>
+            </gIBSCBS>
+          </IBSCBS>
+        </imposto>
+      </det>
+      <det nItem="2">
+        <prod>
+          <cProd>002</cProd>
+          <xProd>BEBIDA FICTICIA</xProd>
+          <NCM>22030000</NCM>
+          <CFOP>5102</CFOP>
+          <uCom>LT</uCom>
+          <qCom>12.0000</qCom>
+          <vUnCom>12.5000000000</vUnCom>
+          <vProd>150.00</vProd>
+        </prod>
+        <imposto>
+          <IS>
+            <CSTIS>000</CSTIS>
+            <cClassTribIS>000001</cClassTribIS>
+            <vBCIS>150.00</vBCIS>
+            <pIS>10.00</pIS>
+            <vIS>15.00</vIS>
+          </IS>
+          <IBSCBS>
+            <CST>000</CST>
+            <cClassTrib>000001</cClassTrib>
+            <gIBSCBS>
+              <vBC>150.00</vBC>
+              <vIBS>0.12</vIBS>
+              <gCBS>
+                <vCBS>13.20</vCBS>
+              </gCBS>
+            </gIBSCBS>
+          </IBSCBS>
+        </imposto>
+      </det>
     </infNFe>
   </NFe>
+  <protNFe versao="4.00">
+    <infProt>
+      <chNFe>43260311222333000181550010000000011000000011</chNFe>
+      <cStat>100</cStat>
+    </infProt>
+  </protNFe>
 </nfeProc>
