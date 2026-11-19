@@ -48,7 +48,9 @@ export class AliquotasService {
     parametros: Record<string, string>,
   ): Promise<number> {
     const query = new URLSearchParams(parametros).toString();
-    const resposta = await requisitarJson<{ aliquotaReferencia?: unknown }>(
+    const resposta = await requisitarJson<{
+      aliquotaReferencia?: unknown;
+    } | null>(
       {
         calculadora: 'REGIME_REGULAR',
         metodo: 'GET',
@@ -56,7 +58,7 @@ export class AliquotasService {
       },
       this.opcoes,
     );
-    if (typeof resposta.aliquotaReferencia !== 'number') {
+    if (typeof resposta?.aliquotaReferencia !== 'number') {
       throw new RtcContratoError('REGIME_REGULAR', 200, ['ALIQUOTA_AUSENTE']);
     }
     return resposta.aliquotaReferencia;

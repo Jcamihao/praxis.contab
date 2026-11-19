@@ -169,22 +169,25 @@ describe('RtcFacade', () => {
       status: 200,
       corpo: respostaRegime([objetoRegime(1)]),
     }));
-    simples.responder = () => ({
-      status: 200,
-      corpo: {
-        objetos: [
-          {
-            nObj: 1,
-            estadoItem: 'CALCULADO',
-            tribCalc: {
-              vIBSSN: '11.88',
-              vCBSSN: '26.12',
-              IS: { valor: '0.00' },
+    simples.responder = (req) =>
+      req.caminho === VERSAO_SIMPLES
+        ? { status: 200, corpo: { versaoApp: '0.0.6' } }
+        : {
+            status: 200,
+            corpo: {
+              objetos: [
+                {
+                  nObj: 1,
+                  estadoItem: 'CALCULADO',
+                  tribCalc: {
+                    vIBSSN: '11.88',
+                    vCBSSN: '26.12',
+                    IS: { valor: '0.00' },
+                  },
+                },
+              ],
             },
-          },
-        ],
-      },
-    });
+          };
 
     await facade.calcular(operacaoRegime('2026-06-01T10:00:00-03:00'));
     expect(

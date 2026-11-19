@@ -4,7 +4,11 @@ export {
   DATA_ALIQUOTAS_OBRIGATORIAS,
   type ConfigRtc,
 } from './rtc.facade';
-export { RtcContratoError, RtcIndisponivelError } from './erros';
+export {
+  RtcContratoError,
+  RtcEntradaInvalidaError,
+  RtcIndisponivelError,
+} from './erros';
 export type {
   Calculadora,
   ItemRtc,

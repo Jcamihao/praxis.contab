@@ -1,5 +1,5 @@
-import { AliquotasService } from './aliquotas.service';
-import { RtcContratoError } from './erros';
+import { AliquotasService, type AliquotasNominais } from './aliquotas.service';
+import { RtcContratoError, RtcEntradaInvalidaError } from './erros';
 import type { OpcoesCliente } from './http-com-retry';
 import {
   RegimeRegularClient,
@@ -27,9 +27,10 @@ export interface ConfigRtc {
 export const DATA_ALIQUOTAS_OBRIGATORIAS = '2027-01-01';
 const VERSAO_OPERACAO_REGIME = '1.0.0';
 const VERSAO_OPERACAO_SIMPLES = '2.0.0';
-const ESTADOS_CALCULADOS_REGIME = new Set(['CALCULADO', 'CALCULO_SIMULADO']);
+const ESTADOS_CALCULADOS = new Set(['CALCULADO', 'CALCULO_SIMULADO']);
 const DESCRICAO_NAO_CALCULADO =
   'Item não calculado: cAtivSN ausente, desconhecido ou inadmissível para o tpDoc';
+const CODIGO_ESTADO_INESPERADO = 'ESTADO_INESPERADO';
 
 type BuscarDescricao = (codigo: string) => Promise<string | undefined>;
 
@@ -56,9 +57,13 @@ export class RtcFacade {
 
   private async calcularRegimeRegular(op: OperacaoRtc): Promise<ResultadoRtc> {
     const data = dataDo(op.dhFatoGerador);
+    exigir(typeof op.id === 'string' && op.id !== '', 'id');
+    exigir(/^[A-Z]{2}$/.test(String(op.uf)), 'uf');
+    exigir(inteiroEntre(op.municipio, 0, 9_999_999), 'municipio');
+    exigir(Array.isArray(op.itens) && op.itens.length > 0, 'itens');
     const aliquotas =
       data >= DATA_ALIQUOTAS_OBRIGATORIAS
-        ? await this.aliquotas.obter(data, op.codigoUf, op.municipio)
+        ? await this.aliquotasDe(data, op)
         : undefined;
 
     const corpo = {
@@ -93,8 +98,18 @@ export class RtcFacade {
     return { calculadora: 'REGIME_REGULAR', versao, itens };
   }
 
+  private aliquotasDe(
+    data: string,
+    op: OperacaoRtc,
+  ): Promise<AliquotasNominais> {
+    exigir(inteiroEntre(op.codigoUf, 1, 99), 'codigoUf');
+    return this.aliquotas.obter(data, op.codigoUf, op.municipio);
+  }
+
   private async calcularSimples(op: OperacaoRtc): Promise<ResultadoRtc> {
     const data = dataDo(op.dhFatoGerador);
+    exigir(typeof op.id === 'string' && op.id !== '', 'id');
+    exigir(Array.isArray(op.itens) && op.itens.length > 0, 'itens');
     // tpRegimeIBSCBS fica de fora de propósito: CRT 1 calcula sem ele; com ele a calculadora rejeita (VSN-018).
     const corpo = {
       id: op.id,
@@ -130,7 +145,7 @@ export class RtcFacade {
     if (!obj)
       throw new RtcContratoError('REGIME_REGULAR', 200, ['ITEM_AUSENTE']);
 
-    if (ESTADOS_CALCULADOS_REGIME.has(obj.estadoItem)) {
+    if (ESTADOS_CALCULADOS.has(obj.estadoItem)) {
       const g = obj.tribCalc?.IBSCBS?.gIBSCBS;
       const vCbs = texto(g?.gCBS?.vCBS);
       const vIbs = texto(g?.vIBS);
@@ -165,7 +180,7 @@ export class RtcFacade {
     if (!obj)
       throw new RtcContratoError('SIMPLES_NACIONAL', 200, ['ITEM_AUSENTE']);
 
-    if (obj.estadoItem === 'CALCULADO') {
+    if (ESTADOS_CALCULADOS.has(obj.estadoItem)) {
       const vCbs = texto(obj.tribCalc?.vCBSSN);
       const vIbs = texto(obj.tribCalc?.vIBSSN);
       if (vCbs === undefined || vIbs === undefined) {
@@ -193,37 +208,65 @@ export class RtcFacade {
     buscarDescricao: BuscarDescricao,
   ): Promise<ResultadoItemRtc> {
     const raiz = erros?.[0];
-    if (!raiz && estado === 'NAO_CALCULADO') {
+    if (!raiz?.code) {
+      // Sem código de erro da calculadora: nunca vira SIMULADO, o estado vai explícito.
+      if (estado === 'NAO_CALCULADO') {
+        return {
+          numero,
+          estado: 'ERRO',
+          erro: { codigo: 'NAO_CALCULADO', descricao: DESCRICAO_NAO_CALCULADO },
+        };
+      }
       return {
         numero,
         estado: 'ERRO',
-        erro: { codigo: 'NAO_CALCULADO', descricao: DESCRICAO_NAO_CALCULADO },
+        erro: {
+          codigo: CODIGO_ESTADO_INESPERADO,
+          descricao: `Calculadora devolveu o estado ${String(estado)} sem erro detalhado`,
+        },
       };
     }
-    const codigo = raiz?.code ?? estado;
     const descricao =
-      raiz?.detail ??
-      raiz?.title ??
-      (raiz?.code ? await buscarDescricao(raiz.code) : undefined) ??
+      raiz.detail ??
+      raiz.title ??
+      // Descrição é só texto de apoio: se o catálogo falhar, o item segue com o estado.
+      (await buscarDescricao(raiz.code).catch(() => undefined)) ??
       estado;
-    return { numero, estado: 'ERRO', erro: { codigo, descricao } };
+    return { numero, estado: 'ERRO', erro: { codigo: raiz.code, descricao } };
   }
 }
 
-// Data do fato gerador (AAAA-MM-DD) como a calculadora a lê: pela data local do próprio texto.
-function dataDo(dhFatoGerador: string): string {
-  const data = dhFatoGerador.slice(0, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) {
-    throw new Error('dhFatoGerador fora do formato ISO com data');
-  }
-  return data;
+// Data do fato gerador (AAAA-MM-DD): a data de calendário do PRÓPRIO texto, no fuso escrito nele.
+// É o que a calculadora usa (OffsetDateTime.toLocalDate()) e o que a lei chama de "data do fato
+// gerador". Ex.: 2026-12-31T23:30:00-03:00 é 2026-12-31 (e não 2027-01-01 em UTC): sem alíquotas nominais.
+function dataDo(dhFatoGerador: unknown): string {
+  const data =
+    typeof dhFatoGerador === 'string' ? dhFatoGerador.slice(0, 10) : '';
+  const instante = new Date(`${data}T00:00:00Z`).getTime();
+  const valida =
+    /^\d{4}-\d{2}-\d{2}$/.test(data) &&
+    !Number.isNaN(instante) &&
+    new Date(instante).toISOString().startsWith(data);
+  return exigir(valida, 'dhFatoGerador') && data;
 }
 
-// Valor copiado da resposta: string fica igual ("42.20"). Nunca passa por float.
+function exigir(condicao: boolean, campo: string): true {
+  if (!condicao) throw new RtcEntradaInvalidaError(campo);
+  return true;
+}
+
+function inteiroEntre(valor: unknown, min: number, max: number): boolean {
+  return (
+    Number.isInteger(valor) &&
+    (valor as number) >= min &&
+    (valor as number) <= max
+  );
+}
+
+// Valor copiado da resposta: só string ("42.20"). Número JSON já perdeu o formato (0.10 vira 0.1)
+// e a calculadora sempre serializa dinheiro como string: número é desvio de contrato, não passa por float.
 function texto(valor: unknown): string | undefined {
-  if (typeof valor === 'string') return valor;
-  if (typeof valor === 'number') return String(valor);
-  return undefined;
+  return typeof valor === 'string' ? valor : undefined;
 }
 
 function memoria(textos: Array<string | undefined>): string | undefined {

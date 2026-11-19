@@ -23,3 +23,12 @@ export class RtcContratoError extends Error {
     this.name = 'RtcContratoError';
   }
 }
+
+// Operação que o chamador montou errado (campo ausente ou fora do formato). Bug do nosso lado:
+// nada é enviado à calculadora. A mensagem traz só o nome do campo, nunca o valor.
+export class RtcEntradaInvalidaError extends Error {
+  constructor(readonly campo: string) {
+    super(`Operação inválida para a calculadora: campo ${campo}`);
+    this.name = 'RtcEntradaInvalidaError';
+  }
+}

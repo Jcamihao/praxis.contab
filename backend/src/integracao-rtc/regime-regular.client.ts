@@ -44,8 +44,8 @@ export class RegimeRegularClient {
     );
   }
 
-  calcular(corpo: unknown, operacaoId: string): Promise<RespostaRegime> {
-    return requisitarJson<RespostaRegime>(
+  async calcular(corpo: unknown, operacaoId: string): Promise<RespostaRegime> {
+    const resposta = await requisitarJson<RespostaRegime | null>(
       {
         calculadora: 'REGIME_REGULAR',
         metodo: 'POST',
@@ -55,11 +55,16 @@ export class RegimeRegularClient {
       },
       this.opcoes,
     );
+    // 200 com formato inesperado nunca vira sucesso vazio.
+    if (!Array.isArray(resposta?.objetos)) {
+      throw new RtcContratoError('REGIME_REGULAR', 200, ['RESPOSTA_INVALIDA']);
+    }
+    return resposta;
   }
 
   versao(): Promise<string> {
     return this.versaoCache.obter(async () => {
-      const resposta = await requisitarJson<{ versaoApp: string }>(
+      const resposta = await requisitarJson<{ versaoApp?: unknown } | null>(
         {
           calculadora: 'REGIME_REGULAR',
           metodo: 'GET',
@@ -67,6 +72,9 @@ export class RegimeRegularClient {
         },
         this.opcoes,
       );
+      if (typeof resposta?.versaoApp !== 'string' || !resposta.versaoApp) {
+        throw new RtcContratoError('REGIME_REGULAR', 200, ['VERSAO_INVALIDA']);
+      }
       return resposta.versaoApp;
     });
   }
@@ -75,7 +83,7 @@ export class RegimeRegularClient {
   descricaoErro(codigo: string): Promise<string | undefined> {
     let pendente = this.descricoes.get(codigo);
     if (!pendente) {
-      pendente = requisitarJson<{ descricao?: string }>(
+      pendente = requisitarJson<{ descricao?: unknown } | null>(
         {
           calculadora: 'REGIME_REGULAR',
           metodo: 'GET',
@@ -83,7 +91,9 @@ export class RegimeRegularClient {
         },
         this.opcoes,
       )
-        .then((r) => r.descricao)
+        .then((r) =>
+          typeof r?.descricao === 'string' ? r.descricao : undefined,
+        )
         .catch((erro: unknown) => {
           if (erro instanceof RtcContratoError && erro.status === 404) {
             return undefined;

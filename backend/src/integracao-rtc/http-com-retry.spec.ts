@@ -4,7 +4,7 @@ import {
   type ServidorRtcFalso,
 } from '../../test/apoio/servidor-rtc-falso';
 import { RtcContratoError, RtcIndisponivelError } from './erros';
-import { requisitarJson } from './http-com-retry';
+import { MAX_CORPO_BYTES, requisitarJson } from './http-com-retry';
 
 describe('requisitarJson (HTTP com retry)', () => {
   let servidor: ServidorRtcFalso;
@@ -102,5 +102,86 @@ describe('requisitarJson (HTTP com retry)', () => {
     });
     await expect(chamar()).rejects.toBeInstanceOf(RtcContratoError);
     expect(servidor.requisicoes).toHaveLength(1);
+  });
+
+  it.each([500, 501, 429, 404])(
+    'HTTP %i nao retenta (1 chamada)',
+    async (status) => {
+      servidor.responder = () => ({ status });
+      await expect(chamar()).rejects.toBeDefined();
+      expect(servidor.requisicoes).toHaveLength(1);
+    },
+  );
+
+  it('erro de rede (conexao recusada) e retentado 2 vezes e esgota em RtcIndisponivelError', async () => {
+    const url = `${servidor.url}/calculadora/x`;
+    await servidor.fechar(); // porta fechada: ECONNREFUSED
+    const erro = requisitarJson(
+      { calculadora: 'REGIME_REGULAR', metodo: 'GET', url },
+      { espera },
+    );
+    await expect(erro).rejects.toBeInstanceOf(RtcIndisponivelError);
+    expect(esperas).toEqual([200, 400]);
+  });
+
+  it('erro de rede passageiro: retenta e depois de 1 falha devolve o sucesso', async () => {
+    const real = globalThis.fetch;
+    let n = 0;
+    jest.spyOn(globalThis, 'fetch').mockImplementation((...args) => {
+      n++;
+      if (n === 1) return Promise.reject(new TypeError('fetch failed'));
+      return real(...args);
+    });
+    servidor.responder = () => ({ status: 200, corpo: { ok: true } });
+    await expect(chamar()).resolves.toEqual({ ok: true });
+    expect(n).toBe(2);
+    expect(esperas).toEqual([200]);
+  });
+
+  it('a espera base e injetavel (esperaBaseMs) e multiplica pela tentativa', async () => {
+    servidor.responder = () => ({ status: 503 });
+    await requisitarJson(
+      {
+        calculadora: 'REGIME_REGULAR',
+        metodo: 'GET',
+        url: `${servidor.url}/x`,
+      },
+      { espera, esperaBaseMs: 7 },
+    ).catch(() => undefined);
+    expect(esperas).toEqual([7, 14]);
+  });
+
+  it('o timeout vale POR CHAMADA: 3 chamadas de 60 ms passam com timeout de 100 ms', async () => {
+    servidor.responder = (_r, n) => ({
+      status: n < 3 ? 503 : 200,
+      corpo: { ok: true },
+      atrasoMs: 60,
+    });
+    const res = await requisitarJson<{ ok: boolean }>(
+      {
+        calculadora: 'REGIME_REGULAR',
+        metodo: 'GET',
+        url: `${servidor.url}/x`,
+      },
+      { timeoutMs: 100, espera },
+    );
+    expect(res).toEqual({ ok: true });
+    expect(servidor.requisicoes).toHaveLength(3);
+  });
+
+  it('resposta maior que o limite (content-length) vira RtcContratoError CORPO_GRANDE sem retry', async () => {
+    servidor.responder = () => ({
+      status: 200,
+      texto: `{"x":"${'a'.repeat(MAX_CORPO_BYTES)}"}`,
+    });
+    const erro = await chamar().catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(RtcContratoError);
+    expect((erro as RtcContratoError).codigos).toEqual(['CORPO_GRANDE']);
+    expect(servidor.requisicoes).toHaveLength(1);
+  });
+
+  it('corpo vazio com 200: RtcContratoError', async () => {
+    servidor.responder = () => ({ status: 200, texto: '' });
+    await expect(chamar()).rejects.toBeInstanceOf(RtcContratoError);
   });
 });

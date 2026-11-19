@@ -38,8 +38,8 @@ export class SimplesNacionalClient {
     );
   }
 
-  calcular(corpo: unknown, operacaoId: string): Promise<RespostaSimples> {
-    return requisitarJson<RespostaSimples>(
+  async calcular(corpo: unknown, operacaoId: string): Promise<RespostaSimples> {
+    const resposta = await requisitarJson<RespostaSimples | null>(
       {
         calculadora: 'SIMPLES_NACIONAL',
         metodo: 'POST',
@@ -49,11 +49,18 @@ export class SimplesNacionalClient {
       },
       this.opcoes,
     );
+    // 200 com formato inesperado nunca vira sucesso vazio.
+    if (!Array.isArray(resposta?.objetos)) {
+      throw new RtcContratoError('SIMPLES_NACIONAL', 200, [
+        'RESPOSTA_INVALIDA',
+      ]);
+    }
+    return resposta;
   }
 
   versao(): Promise<string> {
     return this.versaoCache.obter(async () => {
-      const resposta = await requisitarJson<{ versaoApp: string }>(
+      const resposta = await requisitarJson<{ versaoApp?: unknown } | null>(
         {
           calculadora: 'SIMPLES_NACIONAL',
           metodo: 'GET',
@@ -61,6 +68,11 @@ export class SimplesNacionalClient {
         },
         this.opcoes,
       );
+      if (typeof resposta?.versaoApp !== 'string' || !resposta.versaoApp) {
+        throw new RtcContratoError('SIMPLES_NACIONAL', 200, [
+          'VERSAO_INVALIDA',
+        ]);
+      }
       return resposta.versaoApp;
     });
   }
@@ -68,7 +80,7 @@ export class SimplesNacionalClient {
   descricaoErro(codigo: string): Promise<string | undefined> {
     let pendente = this.descricoes.get(codigo);
     if (!pendente) {
-      pendente = requisitarJson<{ descricao?: string }>(
+      pendente = requisitarJson<{ descricao?: unknown } | null>(
         {
           calculadora: 'SIMPLES_NACIONAL',
           metodo: 'GET',
@@ -76,7 +88,9 @@ export class SimplesNacionalClient {
         },
         this.opcoes,
       )
-        .then((r) => r.descricao)
+        .then((r) =>
+          typeof r?.descricao === 'string' ? r.descricao : undefined,
+        )
         .catch((erro: unknown) => {
           if (erro instanceof RtcContratoError && erro.status === 404) {
             return undefined;

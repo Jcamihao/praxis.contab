@@ -6,6 +6,8 @@ import type { Calculadora } from './tipos';
 export const RETENTATIVAS_EXTRAS = 2;
 export const ESPERA_BASE_MS = 200;
 export const TIMEOUT_MS = 10_000;
+// Resposta maior que isto é anomalia (as respostas reais têm poucos KB): vira erro de contrato.
+export const MAX_CORPO_BYTES = 5 * 1024 * 1024;
 
 const STATUS_RETENTAVEL = new Set([502, 503, 504]);
 const logger = new Logger('IntegracaoRtc');
@@ -22,6 +24,12 @@ export interface RequisicaoRtc {
   url: string;
   corpo?: unknown;
   operacaoId?: string;
+}
+
+class CorpoGrandeError extends Error {
+  constructor(readonly status: number) {
+    super('corpo grande');
+  }
 }
 
 const esperarDe = (ms: number): Promise<void> =>
@@ -53,8 +61,22 @@ export async function requisitarJson<T>(
         signal: AbortSignal.timeout(timeoutMs),
       });
       status = resposta.status;
+      const declarado = Number(resposta.headers.get('content-length'));
+      if (declarado > MAX_CORPO_BYTES) {
+        await resposta.body?.cancel();
+        throw new CorpoGrandeError(status);
+      }
       texto = await resposta.text();
+      if (texto.length > MAX_CORPO_BYTES) throw new CorpoGrandeError(status);
     } catch (erro) {
+      if (erro instanceof CorpoGrandeError) {
+        logger.error(
+          `operacao=${operacao} calculadora=${req.calculadora} corpo_grande tentativa=${tentativa}`,
+        );
+        throw new RtcContratoError(req.calculadora, erro.status, [
+          'CORPO_GRANDE',
+        ]);
+      }
       // Só o nome da classe do erro (TimeoutError, TypeError...): a mensagem pode trazer detalhe de rede.
       const nomeBruto = (erro as { name?: unknown } | null)?.name;
       const nome = typeof nomeBruto === 'string' ? nomeBruto : 'desconhecido';
