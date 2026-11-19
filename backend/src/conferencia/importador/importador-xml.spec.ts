@@ -220,3 +220,267 @@ describe('extrairDocumento: tipos que não são NF-e nem NFS-e nacional', () => 
     expect(motivoDe(cortado)).toBe('XML_INVALIDO');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Defesas contra entrada hostil. Cada caso tem um teste; os grandes são gerados em memória.
+// ---------------------------------------------------------------------------
+
+const SIMPLES = lerTexto('nfe-55-saida-simples.xml');
+const TAMANHO_MAXIMO = 5 * 1024 * 1024;
+
+// Insere um comentário grande dentro do nfeProc até o arquivo ter exatamente `alvo` bytes.
+function comTamanho(alvo: number): Buffer {
+  const base = Buffer.byteLength(SIMPLES, 'utf8');
+  const enchimento = 'x'.repeat(alvo - base - '<!---->'.length);
+  return Buffer.from(
+    SIMPLES.replace('</nfeProc>', `<!--${enchimento}--></nfeProc>`),
+    'utf8',
+  );
+}
+
+function comItens(quantidade: number): Buffer {
+  const det = (n: number) =>
+    `<det nItem="${n}"><prod><cProd>${n}</cProd><NCM>10063021</NCM><uCom>UN</uCom><qCom>1.0000</qCom><vProd>1.00</vProd></prod></det>`;
+  const itens = Array.from({ length: quantidade }, (_, i) => det(i + 1)).join(
+    '',
+  );
+  return Buffer.from(
+    SIMPLES.replace(
+      /<det nItem[\s\S]*<\/det>\s*<\/infNFe>/,
+      `${itens}</infNFe>`,
+    ),
+    'utf8',
+  );
+}
+
+describe('extrairDocumento: limite de tamanho (checado antes de qualquer parse)', () => {
+  it('arquivo de exatamente 5 MB passa', () => {
+    const xml = comTamanho(TAMANHO_MAXIMO);
+
+    expect(xml.length).toBe(TAMANHO_MAXIMO);
+    expect(() => extrairDocumento(xml)).not.toThrow();
+  });
+
+  it('arquivo de 5 MB + 1 byte é ARQUIVO_GRANDE', () => {
+    expect(motivoDe(comTamanho(TAMANHO_MAXIMO + 1))).toBe('ARQUIVO_GRANDE');
+  });
+
+  it('arquivo grande demais é rejeitado mesmo sem ser XML (não chega a parsear)', () => {
+    expect(motivoDe(Buffer.alloc(TAMANHO_MAXIMO + 1, 0x41))).toBe(
+      'ARQUIVO_GRANDE',
+    );
+  });
+});
+
+describe('extrairDocumento: DOCTYPE e ENTITY', () => {
+  it('DOCTYPE com entidade externa (file://) é XML_INVALIDO', () => {
+    expect(motivoDe(lerBytes('doctype-entidade-externa.xml'))).toBe(
+      'XML_INVALIDO',
+    );
+  });
+
+  it('billion laughs é XML_INVALIDO em menos de 1 s', () => {
+    const inicio = Date.now();
+    const motivo = motivoDe(lerBytes('billion-laughs.xml'));
+
+    expect(motivo).toBe('XML_INVALIDO');
+    expect(Date.now() - inicio).toBeLessThan(1000);
+  });
+
+  it('ENTITY dentro de comentário ainda conta: rejeição é por presença no conteúdo', () => {
+    const xml = SIMPLES.replace('<emit>', '<!-- <!ENTITY a "b"> --><emit>');
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('DOCTYPE em UTF-8 com BOM é XML_INVALIDO', () => {
+    const xml = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      lerBytes('doctype-entidade-externa.xml'),
+    ]);
+
+    expect(motivoDe(xml)).toBe('XML_INVALIDO');
+  });
+
+  it('DOCTYPE em UTF-16LE com BOM é XML_INVALIDO', () => {
+    const xml = Buffer.concat([
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from(lerTexto('doctype-entidade-externa.xml'), 'utf16le'),
+    ]);
+
+    expect(motivoDe(xml)).toBe('XML_INVALIDO');
+  });
+
+  it('DOCTYPE em UTF-16BE com BOM é XML_INVALIDO', () => {
+    const be = Buffer.from(lerTexto('doctype-entidade-externa.xml'), 'utf16le');
+    be.swap16();
+    const xml = Buffer.concat([Buffer.from([0xfe, 0xff]), be]);
+
+    expect(motivoDe(xml)).toBe('XML_INVALIDO');
+  });
+});
+
+describe('extrairDocumento: profundidade e quantidade', () => {
+  it('aninhamento de 10000 níveis é XML_INVALIDO, sem estourar a pilha', () => {
+    const profundo = '<x>'.repeat(10000) + '</x>'.repeat(10000);
+    const xml = SIMPLES.replace('<emit>', `<emit>${profundo}`);
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('5000 itens (det) processam sem estourar e em tempo razoável', () => {
+    const xml = comItens(5000);
+    const inicio = Date.now();
+    const doc = extrairDocumento(xml);
+
+    expect(doc.itens).toHaveLength(5000);
+    expect(doc.itens[4999]).toMatchObject({ numero: 5000, ncm: '10063021' });
+    expect(Date.now() - inicio).toBeLessThan(5000);
+  });
+
+  it('nItem repetido é XML_INVALIDO', () => {
+    const xml = SIMPLES.replace('<det nItem="2">', '<det nItem="1">');
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+});
+
+describe('extrairDocumento: encoding', () => {
+  it('BOM UTF-8 é aceito', () => {
+    const xml = Buffer.concat([
+      Buffer.from([0xef, 0xbb, 0xbf]),
+      lerBytes('nfe-55-saida-simples.xml'),
+    ]);
+
+    expect(extrairDocumento(xml).emitenteCnpj).toBe('11222333000181');
+  });
+
+  it('ISO-8859-1 declarado: acentos decodificam e a extração segue', () => {
+    const xml = Buffer.from(
+      SIMPLES.replace('encoding="UTF-8"', 'encoding="ISO-8859-1"').replace(
+        'EMPRESA FICTICIA ALFA LTDA',
+        'JOSÉ FICTÍCIO LTDA',
+      ),
+      'latin1',
+    );
+
+    expect(extrairDocumento(xml).emitenteCnpj).toBe('11222333000181');
+  });
+
+  it('encoding declarado desconhecido é XML_INVALIDO (rejeição explícita)', () => {
+    const xml = SIMPLES.replace('encoding="UTF-8"', 'encoding="SHIFT_JIS"');
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('UTF-16LE com BOM é aceito', () => {
+    const xml = Buffer.concat([
+      Buffer.from([0xff, 0xfe]),
+      Buffer.from(SIMPLES.replace('UTF-8', 'UTF-16'), 'utf16le'),
+    ]);
+
+    expect(extrairDocumento(xml).itens).toHaveLength(2);
+  });
+
+  it('UTF-8 inválido (byte solto) é XML_INVALIDO', () => {
+    const bytes = Buffer.from(SIMPLES, 'utf8');
+    const pos = bytes.indexOf('ARROZ');
+    bytes[pos] = 0xff;
+
+    expect(motivoDe(bytes)).toBe('XML_INVALIDO');
+  });
+});
+
+describe('extrairDocumento: entrada malformada e campos ambíguos', () => {
+  it.each([
+    ['vazio', Buffer.alloc(0)],
+    ['texto que não é XML', Buffer.from('isto não é um xml', 'utf8')],
+    ['binário', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe])],
+    ['dois elementos raiz', Buffer.from(`${SIMPLES}<outra/>`, 'utf8')],
+    ['texto solto antes da raiz', Buffer.from(`lixo${SIMPLES}`, 'utf8')],
+  ])('%s é XML_INVALIDO', (_nome, xml) => {
+    expect(motivoDe(xml)).toBe('XML_INVALIDO');
+  });
+
+  it('CRT repetido é XML_INVALIDO (não escolhe um dos dois)', () => {
+    const xml = SIMPLES.replace('<CRT>1</CRT>', '<CRT>1</CRT><CRT>3</CRT>');
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('CRT com atributo (elemento onde se espera texto) é XML_INVALIDO', () => {
+    const xml = SIMPLES.replace('<CRT>1</CRT>', '<CRT x="1">1</CRT>');
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('valor monetário em notação científica é XML_INVALIDO (string decimal só)', () => {
+    const xml = SIMPLES.replace('<vIBS>0.10</vIBS>', '<vIBS>1e3</vIBS>');
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('chave NF-e com 43 dígitos é XML_INVALIDO', () => {
+    const xml = SIMPLES.replace(
+      'NFe43260311222333000181550010000000011000000011',
+      'NFe4326031122233300018155001000000001100000001',
+    );
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('CNPJ com 13 dígitos é XML_INVALIDO', () => {
+    const xml = SIMPLES.replace(
+      '<CNPJ>11222333000181</CNPJ>',
+      '<CNPJ>1122233300018</CNPJ>',
+    );
+
+    expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+  });
+
+  it('emitente só com CPF é TIPO_NAO_SUPORTADO (fora do escopo CNPJ)', () => {
+    const xml = SIMPLES.replace(
+      '<CNPJ>11222333000181</CNPJ>',
+      '<CPF>12345678901</CPF>',
+    );
+
+    expect(motivoDe(Buffer.from(xml))).toBe('TIPO_NAO_SUPORTADO');
+  });
+
+  it('NFe com namespace errado ou ausente é TIPO_NAO_SUPORTADO', () => {
+    const semNs = SIMPLES.replace(
+      ' xmlns="http://www.portalfiscal.inf.br/nfe"',
+      '',
+    );
+
+    expect(motivoDe(Buffer.from(semNs))).toBe('TIPO_NAO_SUPORTADO');
+  });
+
+  it('nome de elemento perigoso (constructor, __proto__) é XML_INVALIDO: o parser recusa por prototype pollution', () => {
+    for (const tag of ['constructor', '__proto__']) {
+      const xml = SIMPLES.replace('<emit>', `<emit><${tag}>x</${tag}>`);
+
+      expect(motivoDe(Buffer.from(xml))).toBe('XML_INVALIDO');
+    }
+  });
+
+  it('mensagem de erro não traz trecho do XML nem CNPJ', () => {
+    const xml = SIMPLES.replace(
+      '<CRT>1</CRT>',
+      '<CRT>1</CRT><CRT>3</CRT>',
+    ).replace(
+      '<CNPJ>11222333000181</CNPJ>',
+      '<CNPJ>11222333000181</CNPJ><CNPJ>x</CNPJ>',
+    );
+    let mensagem = '';
+    try {
+      extrairDocumento(Buffer.from(xml));
+    } catch (erro) {
+      mensagem = (erro as Error).message;
+    }
+
+    expect(mensagem).not.toBe('');
+    expect(mensagem).not.toMatch(/[<>]/);
+    expect(mensagem).not.toContain('11222333000181');
+  });
+});
