@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.01">
+  <infNFSe Id="NFS43051082112345678000195000000000000126110000000011">
+    <xLocEmi>CIDADE FICTICIA</xLocEmi>
+    <xLocPrestacao>CIDADE FICTICIA</xLocPrestacao>
+    <nNFSe>1</nNFSe>
+    <cLocIncid>4305108</cLocIncid>
+    <xLocIncid>CIDADE FICTICIA</xLocIncid>
+    <xTribNac>Servico ficticio de consultoria</xTribNac>
+    <xNBS>Servico ficticio de consultoria</xNBS>
+    <verAplic>1.0</verAplic>
+    <ambGer>2</ambGer>
+    <tpEmis>1</tpEmis>
+    <cStat>100</cStat>
+    <dhProc>2026-11-10T13:00:05-03:00</dhProc>
+    <nDFSe>1</nDFSe>
+    <emit>
+      <CNPJ>12345678000195</CNPJ>
+      <xNome>EMPRESA FICTICIA BETA LTDA</xNome>
+      <enderNac>
+        <xLgr>RUA FICTICIA</xLgr>
+        <nro>10</nro>
+        <xBairro>CENTRO</xBairro>
+        <cMun>4305108</cMun>
+        <UF>RS</UF>
+        <CEP>95000000</CEP>
+      </enderNac>
+    </emit>
+    <IBSCBS>
+      <cLocalidadeIncid>4305108</cLocalidadeIncid>
+      <xLocalidadeIncid>CIDADE FICTICIA</xLocalidadeIncid>
+      <valores>
+        <vBC>1000.00</vBC>
+      </valores>
+    </IBSCBS>
+    <DPS versao="1.01">
+      <infDPS Id="DPS430510811234567800019500001000000000000001">
+        <tpAmb>2</tpAmb>
+        <dhEmi>2026-11-10T12:00:00-03:00</dhEmi>
+        <verAplic>1.0</verAplic>
+        <serie>00001</serie>
+        <nDPS>1</nDPS>
+        <dCompet>2026-11-10</dCompet>
+        <tpEmit>1</tpEmit>
+        <cLocEmi>4305108</cLocEmi>
+        <prest>
+          <CNPJ>12345678000195</CNPJ>
+        </prest>
+        <serv>
+          <locPrest>
+            <cLocPrestacao>4305108</cLocPrestacao>
+          </locPrest>
+          <cServ>
+            <cTribNac>010101</cTribNac>
+            <xDescServ>Servico ficticio de consultoria</xDescServ>
+            <cNBS>115021000</cNBS>
+          </cServ>
+        </serv>
+        <valores>
+          <vServPrest>
+            <vServ>1000.00</vServ>
+          </vServPrest>
+        </valores>
+        <IBSCBS>
+          <finNFSe>0</finNFSe>
+          <cIndOp>100301</cIndOp>
+          <valores>
+            <trib>
+              <gIBSCBS>
+                <CST>000</CST>
+                <cClassTrib>000001</cClassTrib>
+              </gIBSCBS>
+            </trib>
+          </valores>
+        </IBSCBS>
+      </infDPS>
+    </DPS>
+  </infNFSe>
+</NFSe>
