@@ -797,7 +797,7 @@ describe('extrairDocumento: nomes perigosos e campos (revisão)', () => {
 
 describe('extrairDocumento: entrada que não é Buffer válido (revisão)', () => {
   it.each([
-    ['string', 'texto' as unknown],
+    ['string', 'texto'],
     ['null', null],
     ['undefined', undefined],
     ['objeto', {}],
