@@ -406,6 +406,37 @@ describe('RtcFacade: robustez', () => {
     });
   });
 
+  it('simples: sem detail nem title busca a descricao no catalogo do Simples, com o codigo codificado na URL', async () => {
+    simples.responder = (req) => {
+      if (req.caminho === VERSAO_SIMPLES)
+        return { status: 200, corpo: { versaoApp: '0.0.6' } };
+      if (req.caminho === `${OBS_SIMPLES}/erros`)
+        return { status: 200, corpo: { descricao: 'do catalogo simples' } };
+      return {
+        status: 200,
+        corpo: {
+          objetos: [
+            {
+              nObj: 1,
+              estadoItem: 'INCONSISTENCIA_ENTRADA',
+              erros: [{ code: 'VSN-A&codigo=B#' }],
+            },
+          ],
+        },
+      };
+    };
+    const res = await facade.calcular(operacaoSimples([itemSimples(1)]));
+    expect(res.itens[0].erro).toEqual({
+      codigo: 'VSN-A&codigo=B#',
+      descricao: 'do catalogo simples',
+    });
+    const req = simples.requisicoes.find(
+      (r) => r.caminho === `${OBS_SIMPLES}/erros`,
+    )!;
+    expect([...req.query.keys()]).toEqual(['codigo']);
+    expect(req.query.get('codigo')).toBe('VSN-A&codigo=B#');
+  });
+
   describe('resposta 200 fora do formato nunca vira sucesso vazio nem estoura TypeError', () => {
     it.each([
       ['sem objetos', { total: {} }],
