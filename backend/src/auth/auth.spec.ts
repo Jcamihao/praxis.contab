@@ -6,7 +6,7 @@ import type { Server } from 'http';
 import type { Response as Resposta } from 'supertest';
 import { configurarApp } from '../configurar-app';
 import { AppModule } from '../app.module';
-import { TenantPrismaService } from '../prisma/tenant-prisma.service';
+import { TenantPrismaService } from '../prisma';
 import {
   apagarEscritorios,
   criarEscritorio,
