@@ -14,17 +14,20 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 - **Caminho local:** `/home/caminhao/coding/praxis./praxis.contab/app`
 - **Remoto:** sem remoto. Push não feito (nem possível ainda).
 - **Convenção de commit:** prosa em português, primeira linha no formato `tipo: descrição` (`chore:`, `docs:`, `feat:`, `fix:`). Commit termina com a linha `Co-Authored-By` do harness.
-- **Estado do git:** branch `feat/nucleo-integracao-rtc` com os commits da Tarefa 4 (núcleo `integracao-rtc`). Tarefas 0 a 3 já estão em `develop`. Ver "Onde parou".
+- **Estado do git:** branch `feat/importador-xml` com os commits da Tarefa 5 (importador de XML). Tarefas 0 a 4 já estão em `develop` (merge `d26fa21`). Ver "Onde parou".
 
 ### Branch de trabalho
 
-- **Branch atual:** `feat/nucleo-integracao-rtc`
+- **Branch atual:** `feat/importador-xml`
 - **Tipo:** feat
-- **Base:** `develop` (`develop` já tem as Tarefas 0 a 3, merge `486e279`)
+- **Base:** `develop` (`develop` já tem as Tarefas 0 a 4, último merge `d26fa21`)
 - **No remoto:** não (sem remoto configurado)
-- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/nucleo-integracao-rtc`. Se divergir, avisar antes de qualquer commit.
+- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/importador-xml`. Se divergir, avisar antes de qualquer commit.
 
 ### Últimos commits relevantes
+
+- Tarefa 5 em `feat/importador-xml`: `416a58b` (extração e tipos, com fast-xml-parser 5.11.2), `ee93235` (defesas contra entrada hostil), `5ab4d67` (fixtures hostis com NF-e completa), mais o commit de docs.
+- `d26fa21` merge: núcleo `integracao-rtc` (Tarefa 4, em `develop`)
 
 - Commits da Tarefa 3 em `feat/auth-modulos`: `2450331` (auth, CSRF, cookies), `5ac06f1` (módulos e ModuloGuard), `7b9e722` (fronteira entre módulos), mais o commit de docs, e os commits de revisão e correção da Tarefa 3 (testes de segurança de auth, `exp` obrigatório no JWT, 413 `CORPO_GRANDE`, fronteira cobrindo `require`, `import()`, `jest.*` e o atalho `src/`).
 - `925e7f3` merge: schema com RLS por escritório e contexto de tenant (Tarefa 2, em `develop`)
@@ -101,12 +104,21 @@ Armadilhas:
   - Valores monetários: string decimal ou `Decimal`, nunca `float`.
   - Aviso fixo em toda tela de resultado: "cálculo simulado, apoio ao contador".
   - Cada módulo é dono dos seus dados, sem FK nem join entre módulos; fala por interface pública (`index.ts`).
-- **Módulos previstos:** `integracao-rtc`, `conferencia` (ainda não existem; esta tarefa só montou o esqueleto).
+- **Módulos previstos:** `integracao-rtc` (existe, Tarefa 4), `conferencia` (existe só o importador de XML, Tarefa 5; o serviço da conferência é a Tarefa 6).
 
 ## 6. Onde parou
 
-- **Tarefas 0 a 3 em `develop`.**
-- **Tarefa 4 (núcleo `integracao-rtc`), branch `feat/nucleo-integracao-rtc`, não mergeada em `develop`:**
+- **Tarefas 0 a 4 em `develop`.**
+- **Tarefa 5 (importador de XML), branch `feat/importador-xml`, não mergeada em `develop`:**
+  - `backend/src/conferencia/importador/`: `extrairDocumento(xml: Buffer)` devolve `DocumentoExtraido` ou lança `XmlRejeitadoError` (`motivo`: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO`, `ARQUIVO_GRANDE`). Função pura, sem Nest, sem Prisma, sem log. Porta de entrada: `backend/src/conferencia/index.ts`.
+  - NF-e modelos 55 e 65 (só saída: `tpNF` 0 vira `TIPO_NAO_SUPORTADO`). NFS-e padrão nacional. Mapa de caminhos dos elementos no relatório da tarefa (`app/.superpowers/sdd/2026-11-18-praxis-contab-nucleo-conferencia/task-5-report.md`).
+  - Defesas: tamanho antes de qualquer parse; DOCTYPE e ENTITY rejeitados em qualquer ponto (inclusive UTF-16 e BOM); validador de bem formado e raiz única; profundidade máxima 64; decodificação estrita (UTF-8, UTF-16, ISO-8859-1 declarado; outro encoding rejeitado); campo repetido ou com atributo onde se espera texto vira `XML_INVALIDO`; mensagens sem trecho do XML.
+  - Valores, CNPJ, NCM, CST e cClassTrib como string (zeros preservados). `numero` do item, UF/município, CRT e tpNF viram number.
+  - Dependência nova: `fast-xml-parser` 5.11.2 (escolhida por ser estável e com mais de duas semanas no npm; a 5.12.x saiu há menos de uma semana).
+  - Verde: `npm run build`, `npm run lint`, `npm run format:check` verdes; `npm test` com 11 suítes, 280 testes, saída limpa, com o Postgres do compose no ar e migrado. 45 testes novos em `src/conferencia/importador/importador-xml.spec.ts`, com fixtures fictícias em `backend/test/fixtures/xml/`.
+  - Mutantes: os 6 do brief rodados e restaurados, todos quebram teste (M1 `>=` no limite, M2 sem guard de DOCTYPE, M3 CRT lido de `ide`, M4 `Number` no dinheiro, M5 `vProd` no lugar de `vBC`, M6 aceitar modelo 57). Evidência no relatório.
+  - Presumido, não verificado: layout de NFS-e municipal (fora de escopo); o XML real de um emissor pode trazer variações que os fixtures não cobrem.
+- **Tarefa 4 (núcleo `integracao-rtc`), branch `feat/nucleo-integracao-rtc`, mergeada em `develop` (`d26fa21`):**
   - `backend/src/integracao-rtc/`: `RtcFacade` (crt 1 vai para o Simples Nacional, crt 3 para o regime regular), clientes HTTP com `fetch` nativo, retry (3 chamadas, espera 200 ms x tentativa, só em rede, timeout de 10 s e 502/503/504), `AliquotasService` (cache por data, UF e município), `CacheComValidade` (versão da calculadora, 5 min). Sem Prisma e sem persistência.
   - 4xx nunca retenta e vira `RtcContratoError` (só os códigos). Calculadora fora do ar vira `RtcIndisponivelError`. Erro de item vira `ERRO` no item e não derruba o lote.
   - `aliquotasNominais` só a partir de `2027-01-01` (borda testada). No banco atual isso dá 404 na calculadora (ver "Desafios").
@@ -138,8 +150,8 @@ Armadilhas:
 
 Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 
-1. Revisão da Tarefa 4 pelo agente principal (diff, testes, integração). Depois, merge `--no-ff` em `develop` e apagar a branch `feat/nucleo-integracao-rtc`, conforme o fluxo de git.
-2. Próxima tarefa do plano: módulo `conferencia` (usará `@ModuloRequerido('conferencia')` e `RtcFacade` via `index.ts`).
+1. Revisão da Tarefa 5 pelo agente principal e pelo revisor sonnet (diff, testes, mutantes). Depois, merge `--no-ff` em `develop` e apagar a branch `feat/importador-xml`, conforme o fluxo de git.
+2. Próxima tarefa do plano (Tarefa 6): serviço da conferência, que chama `extrairDocumento` e `RtcFacade` via `index.ts` e usa `@ModuloRequerido('conferencia')`. Ele decide o que fazer com itens sem NCM/NBS, sem `cst`/`cClassTrib` e sem `gruposNota` (o parser só extrai; não erra).
 3. Antes de `conferencia`: decidir a origem das alíquotas de 2027 (ver "Desafios") e de `cAtivSN`, `pIBSSN` e `pCBSSN` para o Simples.
 4. Dependências externas: decisão do dono sobre o banco do Simples Nacional, sobre o regime `2` (seção 9) e sobre o `tpDoc` do Simples em 2026 (ver "Desafios").
 
@@ -161,6 +173,14 @@ Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 - **WSL e Docker:** erro de `credsStore` sem `DOCKER_CONFIG` limpo (ver seção 4).
 - **Calculadora pode cair:** tratar como `falha_temporaria` (2 tentativas, depois estado final), nunca como divergência.
 - **Validação só de presença/formato de env.** Não testa conexão com o banco nem com as calculadoras na subida.
+- **Importador: layout NFS-e municipal fora de escopo.** Só o padrão nacional. NFS-e municipal chega como `TIPO_NAO_SUPORTADO`.
+- **Importador: fato gerador = data de emissão (suposição).** `dhFatoGerador` vem de `ide/dhEmi` (NF-e) e de `DPS/infDPS/dhEmi` (NFS-e). É suposição: a regra do fato gerador ainda não foi confirmada pelo dono. Mantido como texto com o offset original.
+- **Importador: município da NFS-e.** Vem de `infNFSe/cLocIncid`; se ausente, de `infDPS/cLocEmi`. `codigoUf` da NFS-e é derivado dos dois primeiros dígitos do município (a NFS-e não traz código de UF).
+- **Importador: NFS-e sem valores de CBS/IBS por item.** `infNFSe/IBSCBS/totCIBS` traz totais da nota, não por item; não é mapeado em `gruposNota` (fica ausente). Decisão para a Tarefa 6.
+- **Importador: `baseOrigem: 'vProd'` na NFS-e** significa o valor do serviço (`vServ`), por causa do enum fixado no ruling.
+- **Importador: ISO-8859-1 é decodificado como windows-1252** (o `TextDecoder` do WHATWG faz assim). Só muda os bytes 0x80 a 0x9F. Não afeta CNPJ, código nem data.
+- **Importador: fixtures não são XSD-completos.** Têm os campos lidos, na ordem do XSD, mas faltam grupos obrigatórios que o parser não lê (ex.: `gIBSUF`, `gIBSMun`). Não validar layout completo com eles.
+- **Importador: `fast-xml-parser` com `processEntities: false`.** Texto com `&amp;` chega cru. Hoje nenhum campo extraído é texto livre, então não afeta; se um dia extrair `xNome`, decodificar entidades de forma explícita.
 
 ## 9. Decisões abertas do dono
 
