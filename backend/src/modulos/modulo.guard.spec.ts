@@ -88,6 +88,13 @@ describe('ModuloGuard e contratacao por modulo', () => {
     await postar(http, s).expect(200, { ok: true });
   });
 
+  it('outro modulo ativo (nfse) nao libera a rota que exige conferencia', async () => {
+    const u = await criarEscritorio([{ modulo: 'nfse', ativo: true }]);
+    const s = await entrar(http, u);
+    const res: Resposta = await postar(http, s).expect(403);
+    expect(corpo(res)).toMatchObject({ codigo: 'MODULO_NAO_CONTRATADO' });
+  });
+
   it('modulo de outro escritorio nao libera a rota', async () => {
     const dono = await criarEscritorio([
       { modulo: 'conferencia', ativo: true },

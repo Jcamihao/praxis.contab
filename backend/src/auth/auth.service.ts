@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { ErroApi } from '../comum';
@@ -17,12 +17,17 @@ const obterHashFalso = () =>
   (hashFalso ??= bcrypt.hash(randomBytes(16).toString('hex'), CUSTO_HASH));
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
   constructor(
     private readonly tenant: TenantPrismaService,
     private readonly jwt: JwtService,
     private readonly modulos: ModulosService,
   ) {}
+
+  // Calcula o hash falso na subida: o primeiro login de e-mail inexistente nao pode ser mais lento que os outros.
+  async onModuleInit(): Promise<void> {
+    await obterHashFalso();
+  }
 
   // Devolve o JWT de acesso e o token CSRF. E-mail inexistente e senha errada: mesmo erro.
   async login(

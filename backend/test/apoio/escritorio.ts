@@ -70,6 +70,16 @@ export async function apagarEscritorios(): Promise<void> {
   }
 }
 
+// Remove so o usuario (o escritorio fica), para testar sessao com JWT de usuario que nao existe mais.
+export async function apagarUsuario(
+  escritorioId: string,
+  usuarioId: string,
+): Promise<void> {
+  await tenantOwner.comEscritorio(escritorioId, (tx) =>
+    tx.usuario.delete({ where: { id: usuarioId } }),
+  );
+}
+
 export async function desconectarOwner(): Promise<void> {
   await owner.$disconnect();
 }

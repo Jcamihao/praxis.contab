@@ -54,10 +54,16 @@ export class JwtAuthGuard implements CanActivate {
     if (typeof token !== 'string' || token === '') throw naoAutenticado();
 
     const payload = await this.jwt
-      .verifyAsync<{ sub?: unknown; escritorioId?: unknown }>(token)
+      .verifyAsync<{
+        sub?: unknown;
+        escritorioId?: unknown;
+        exp?: unknown;
+      }>(token)
       .catch(() => null);
     if (
       !payload ||
+      // Defesa em profundidade: o login sempre poe exp; token sem prazo nunca vale.
+      typeof payload.exp !== 'number' ||
       typeof payload.sub !== 'string' ||
       typeof payload.escritorioId !== 'string' ||
       !isUUID(payload.sub) ||

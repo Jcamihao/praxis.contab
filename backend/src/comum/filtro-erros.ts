@@ -40,13 +40,20 @@ export class FiltroErros implements ExceptionFilter {
       res.status(status).json(padrao);
       return;
     }
-    // Corpo JSON que nao parseia (body-parser): contrato diz 400 VALIDACAO.
-    if (
-      typeof erro === 'object' &&
-      erro !== null &&
-      (erro as { type?: unknown }).type === 'entity.parse.failed'
-    ) {
+    // Erros do body-parser: JSON que nao parseia = 400 (contrato); corpo acima do limite = 413.
+    const tipoBody =
+      typeof erro === 'object' && erro !== null
+        ? (erro as { type?: unknown }).type
+        : undefined;
+    if (tipoBody === 'entity.parse.failed') {
       res.status(400).json(PADRAO_HTTP[400]);
+      return;
+    }
+    if (tipoBody === 'entity.too.large') {
+      res.status(413).json({
+        codigo: 'CORPO_GRANDE',
+        mensagem: 'Corpo da requisição grande demais.',
+      });
       return;
     }
     // So o nome da classe vai para o log: mensagem e stack podem conter dado sensivel.
