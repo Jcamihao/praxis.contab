@@ -2,7 +2,7 @@
 
 Este arquivo é a fonte única do contrato HTTP. O front usa mock dele e o back implementa exatamente isto. Mudança de contrato: alterar aqui primeiro, no mesmo commit da mudança, e avisar o front.
 
-Status: **proposto**. Nenhuma rota de negócio está implementada ainda. Só `GET /saude` existe (Tarefa 1).
+Status: **proposto**. Implementado até agora: `GET /saude` (Tarefa 1) e as rotas de autenticação (Tarefa 3: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`). Nenhuma rota de negócio ainda.
 
 ## Convenções
 
@@ -17,8 +17,10 @@ Status: **proposto**. Nenhuma rota de negócio está implementada ainda. Só `GE
 - Login por e-mail e senha. A sessão vai em cookie `praxis_acesso` (httpOnly). Sem 2FA.
 - Cookie `praxis_csrf` (legível pelo front) guarda o token CSRF da sessão.
 - Toda requisição que altera estado (`POST`, `PUT`, `PATCH`, `DELETE`) precisa de:
-  1. header `Origin` (ou `Referer`) igual à origem permitida;
+  1. header `Origin` (ou `Referer`, quando `Origin` não vem) igual à origem permitida (env `CORS_ORIGIN`, padrão `http://localhost:4200`);
   2. header `X-CSRF-Token` igual ao valor do cookie `praxis_csrf`.
+- **Exceção:** `POST /auth/login` exige só o item 1 (ainda não há cookie de CSRF antes do login).
+- Os dois cookies valem o mesmo prazo do JWT: 8 horas. `Secure` vem da env `COOKIE_SECURE` (`true`/`false`, padrão `false` em dev).
 - Falha de CSRF responde `403 CSRF_INVALIDO` antes de qualquer consulta ao banco.
 
 ### Erro padrão
@@ -37,13 +39,14 @@ Todos os códigos são `UPPER_SNAKE_CASE`, um estilo só.
 
 | HTTP | codigo | Quando |
 |------|--------|--------|
-| 400 | `VALIDACAO` | corpo ou parâmetro inválido |
+| 400 | `VALIDACAO` | corpo ou parâmetro inválido (também JSON malformado) |
 | 401 | `NAO_AUTENTICADO` | sem sessão válida |
 | 401 | `CREDENCIAIS_INVALIDAS` | e-mail ou senha errados (mesma mensagem para os dois, sem dizer qual) |
 | 403 | `CSRF_INVALIDO` | Origin ou X-CSRF-Token ausente ou diferente |
 | 403 | `MODULO_NAO_CONTRATADO` | usuário sem o módulo exigido pela rota |
 | 404 | `NAO_ENCONTRADO` | id inexistente ou de outro escritório (mesma resposta: não vaza existência) |
 | 409 | `ESTADO_INVALIDO` | ação não permitida no estado atual (ex.: reprocessar documento já calculado) |
+| 429 | `RATE_LIMIT` | tentativas demais (login: 5 por minuto por IP e e-mail; a 6a responde 429) |
 | 413 | `LIMITE_ARQUIVOS` | mais de 200 arquivos no envio inteiro. Erro do pedido todo: nenhum arquivo é processado |
 
 Erros de **arquivo** não são HTTP de erro. Arquivo que não serve (XML inválido, tipo fora do escopo, maior que 5 MB) entra na conferência como documento `rejeitado`, com `motivo` (ver abaixo). Erro de **item** e de **documento** também vem como estado dentro da resposta de consulta (ver "Estados").
@@ -58,13 +61,17 @@ Corpo:
 { "email": "contador@exemplo.com.br", "senha": "••••••••" }
 ```
 
-- `204 No Content` com `Set-Cookie` de `praxis_acesso` (httpOnly) e `praxis_csrf`.
-- `401 CREDENCIAIS_INVALIDAS`.
+- `204 No Content` com `Set-Cookie` de `praxis_acesso` (httpOnly, SameSite=Lax) e `praxis_csrf` (valor aleatório de 32 bytes em hex, 64 caracteres; legível pelo JS).
+- `400 VALIDACAO` se o e-mail for mal formado ou a senha vier vazia.
+- `401 CREDENCIAIS_INVALIDAS` (e-mail inexistente e senha errada têm a mesma resposta).
+- `429 RATE_LIMIT` na 6a tentativa em 1 minuto (por IP e e-mail).
+- Exige só `Origin` (ver exceção acima).
 
 ### `POST /auth/logout`
 
-- `204 No Content`. Limpa os dois cookies.
-- Exige CSRF.
+- `204 No Content`. Limpa os dois cookies (expiram no passado).
+- Exige sessão (`401 NAO_AUTENTICADO` sem cookie) e CSRF.
+- Limite: o JWT é stateless; logout não revoga o token já emitido antes de ele expirar (8 h). Ver HANDOFF.
 
 ### `GET /auth/me`
 
@@ -80,7 +87,7 @@ Resposta `200`:
 ```
 
 - `401 NAO_AUTENTICADO` sem sessão.
-- `modulos` lista os módulos liberados ao usuário (ex.: `conferencia`). Quais módulos existem é pendência abaixo.
+- `modulos` lista só os módulos **ativos** do escritório do usuário, em ordem alfabética (ex.: `conferencia`). Quais módulos existem é pendência abaixo.
 
 ## Clientes
 
@@ -228,5 +235,5 @@ Resposta `200`:
 2. Colunas do CSV de exportação.
 3. Campos de item além dos listados acima.
 4. Valores de `status` da conferência (`processando`, `concluida`) e a regra que os define.
-5. Lista final de códigos de erro: `MODULO_NAO_CONTRATADO` e `ESTADO_INVALIDO` são propostos.
+5. Lista final de códigos de erro: `MODULO_NAO_CONTRATADO`, `ESTADO_INVALIDO` e `RATE_LIMIT` são propostos (o primeiro já vale no `ModuloGuard`).
 6. Nomes dos módulos em `modulos`.
