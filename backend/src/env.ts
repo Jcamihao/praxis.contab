@@ -8,6 +8,8 @@ export interface Env {
   RTC_REGIME_REGULAR_URL: string;
   RTC_SIMPLES_NACIONAL_URL: string;
   JWT_SECRET: string;
+  CORS_ORIGIN: string;
+  COOKIE_SECURE: boolean;
 }
 
 const TAMANHO_MINIMO_JWT_SECRET = 32;
@@ -79,6 +81,25 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     `precisa ter pelo menos ${TAMANHO_MINIMO_JWT_SECRET} caracteres`,
   );
 
+  // Origem do front aceita no CSRF. Padrao de dev; em producao deve vir preenchida.
+  const corsBruto = origem.CORS_ORIGIN;
+  let CORS_ORIGIN = 'http://localhost:4200';
+  if (corsBruto !== undefined && corsBruto !== '') {
+    if (ehUrlHttp(corsBruto)) {
+      CORS_ORIGIN = new URL(corsBruto).origin;
+    } else {
+      problemas.push('CORS_ORIGIN (precisa ser http ou https)');
+    }
+  }
+
+  const cookieBruto = origem.COOKIE_SECURE;
+  let COOKIE_SECURE = false;
+  if (cookieBruto === 'true' || cookieBruto === 'false') {
+    COOKIE_SECURE = cookieBruto === 'true';
+  } else if (cookieBruto !== undefined && cookieBruto !== '') {
+    problemas.push('COOKIE_SECURE (precisa ser true ou false)');
+  }
+
   if (problemas.length > 0) {
     throw new Error(`Variáveis de ambiente inválidas: ${problemas.join(', ')}`);
   }
@@ -90,5 +111,7 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     RTC_REGIME_REGULAR_URL,
     RTC_SIMPLES_NACIONAL_URL,
     JWT_SECRET,
+    CORS_ORIGIN,
+    COOKIE_SECURE,
   };
 }
