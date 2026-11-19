@@ -1,0 +1,133 @@
+// Schema do praxis.contab. Isolamento por escritorioId com RLS no Postgres (ENABLE + FORCE em
+// todas as tabelas, policy escritorio_proprio): ver migration base. As regras que o Prisma nao
+// expressa (CHECK, RLS, GRANT, FKs compostas com escritorio) estao na migration SQL, que e a fonte
+// da verdade do banco.
+//
+// Dois URLs: DATABASE_URL (praxis_app, runtime, sujeito a RLS) e DATABASE_URL_OWNER (praxis_owner,
+// so para migrations via directUrl).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_OWNER")
+}
+
+// Tenant raiz. Sem escritorioId (ele mesmo e o escritorio).
+model Escritorio {
+  id       String   @id @default(uuid())
+  nome     String
+  criadoEm DateTime @default(now())
+
+  usuarios     Usuario[]
+  modulos      ModuloContratado[]
+  clientes     Cliente[]
+  conferencias Conferencia[]
+  documentos   Documento[]
+  itens        ConferenciaItem[]
+}
+
+// E-mail unico global e minusculo (CHECK na migration). Login le por comLogin (policy usuario_login).
+model Usuario {
+  id           String     @id @default(uuid())
+  escritorioId String
+  email        String     @unique
+  senhaHash    String
+  criadoEm     DateTime   @default(now())
+  escritorio   Escritorio @relation(fields: [escritorioId], references: [id])
+}
+
+// Modulos contratados pelo escritorio. A flag ativo e ligada pelo dono (owner), nunca pelo app.
+model ModuloContratado {
+  id           String     @id @default(uuid())
+  escritorioId String
+  modulo       String
+  ativo        Boolean    @default(false)
+  escritorio   Escritorio @relation(fields: [escritorioId], references: [id])
+
+  @@unique([escritorioId, modulo])
+}
+
+// Cliente = emitente das notas de saida (o escritorio conferencia as notas que ele emite).
+model Cliente {
+  id           String     @id @default(uuid())
+  escritorioId String
+  cnpj         String
+  razaoSocial  String
+  crt          Int
+  uf           String     @db.VarChar(2)
+  codigoUf     Int
+  municipio    Int
+  escritorio   Escritorio @relation(fields: [escritorioId], references: [id])
+
+  @@unique([escritorioId, cnpj])
+}
+
+// Conferencia (modulo conferencia). Chave composta (id, escritorioId) para as FKs dos filhos
+// garantirem que filho e pai sao do mesmo escritorio.
+model Conferencia {
+  id           String            @id @default(uuid())
+  escritorioId String
+  criadaEm     DateTime          @default(now())
+  status       String            @default("processando")
+  versoes      Json
+  escritorio   Escritorio        @relation(fields: [escritorioId], references: [id])
+  documentos   Documento[]
+  itens        ConferenciaItem[]
+
+  @@unique([id, escritorioId])
+}
+
+// Documento (NF-e ou NFS-e de saida). clienteId NAO tem FK: Cliente e de outro modulo (regra de modulos).
+model Documento {
+  id            String            @id @default(uuid())
+  escritorioId  String
+  conferenciaId String
+  clienteId     String?
+  tipo          String
+  chaveAcesso   String
+  emitenteCnpj  String
+  status        String
+  motivo        String?
+  hash          String
+  xmlOriginal   String            @db.Text
+  dhFatoGerador DateTime?
+  criadoEm      DateTime          @default(now())
+  escritorio    Escritorio        @relation(fields: [escritorioId], references: [id])
+  conferencia   Conferencia       @relation(fields: [conferenciaId, escritorioId], references: [id, escritorioId])
+  itens         ConferenciaItem[]
+
+  @@unique([escritorioId, chaveAcesso])
+  @@unique([id, escritorioId])
+}
+
+// Item de conferencia: valores calculados e informados por item. Decimal, nunca float.
+model ConferenciaItem {
+  id             String      @id @default(uuid())
+  escritorioId   String
+  conferenciaId  String
+  documentoId    String
+  numero         Int
+  ncm            String?
+  nbs            String?
+  cst            String
+  cClassTrib     String
+  baseCalculo    Decimal     @db.Decimal(18, 4)
+  vCbsNota       Decimal?    @db.Decimal(18, 4)
+  vCbsCalculado  Decimal?    @db.Decimal(18, 4)
+  vIbsNota       Decimal?    @db.Decimal(18, 4)
+  vIbsCalculado  Decimal?    @db.Decimal(18, 4)
+  vIsNota        Decimal?    @db.Decimal(18, 4)
+  vIsCalculado   Decimal?    @db.Decimal(18, 4)
+  diferenca      Decimal?    @db.Decimal(18, 4)
+  estado         String
+  memoriaCalculo String?     @db.Text
+  erroCodigo     String?
+  erroDescricao  String?
+  escritorio     Escritorio  @relation(fields: [escritorioId], references: [id])
+  conferencia    Conferencia @relation(fields: [conferenciaId, escritorioId], references: [id, escritorioId])
+  documento      Documento   @relation(fields: [documentoId, escritorioId], references: [id, escritorioId])
+}

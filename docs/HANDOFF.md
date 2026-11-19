@@ -14,29 +14,30 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 - **Caminho local:** `/home/caminhao/coding/praxis./praxis.contab/app`
 - **Remoto:** sem remoto. Push não feito (nem possível ainda).
 - **Convenção de commit:** prosa em português, primeira linha no formato `tipo: descrição` (`chore:`, `docs:`, `feat:`, `fix:`). Commit termina com a linha `Co-Authored-By` do harness.
-- **Estado do git:** commits desta tarefa em `feat/esqueleto-back`. Ver "Onde parou".
+- **Estado do git:** árvore com os commits da Tarefa 2 na branch `feat/schema-rls` (ver `git log`). Não mergeada em `develop` ainda. Ver "Onde parou".
 
 ### Branch de trabalho
 
-- **Branch atual:** `feat/esqueleto-back`
+- **Branch atual:** `feat/schema-rls`
 - **Tipo:** feat
 - **Base:** `develop`
 - **No remoto:** não (sem remoto configurado)
-- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/esqueleto-back`. Se divergir, avisar antes de qualquer commit.
+- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/schema-rls`. Se divergir, avisar antes de qualquer commit.
 
 ### Últimos commits relevantes
 
+- `46a6ce1` merge: esqueleto do back, contrato da API e handoff (base da Tarefa 2, em `develop`)
+- `d43f9bd` docs: alinha codigos de erro do contrato ao plano
 - `b02484e` chore: esqueleto do backend
 - `2a2eb07` chore: postgres local e roles
 - `2b2c3b7` merge: dockerfiles das calculadoras (Tarefa 0, infra das calculadoras)
-- `d2e0580` chore: dockerfiles das calculadoras
-- `847d343` chore: repositorio inicial
 
 ## 3. Stack
 
 - **Node** 20.20.2, **npm** 10.8.2 (instalados na máquina de dev)
 - **Backend:** NestJS 11 (`@nestjs/core` 11.2.11), TypeScript 5.9.3, Jest 30.5.2 com ts-jest 29.4.15, ESLint 9.39.5 com typescript-eslint e Prettier. Faixas de versão copiadas do `praxis.psi/backend/package.json`.
 - **Banco:** PostgreSQL 16 (imagem `postgres:16-alpine`) em container, porta `127.0.0.1:5437`.
+- **ORM:** Prisma 6.19.3 (`@prisma/client` e `prisma`, mesma faixa do `praxis.psi`). Schema em `backend/prisma/schema.prisma`; migration base em `backend/prisma/migrations/20261118120000_base/`.
 - **Calculadoras RTC** (serviços externos, rodam em containers a partir de `app/infra/`):
   - regime regular, versão 1.6.1, `http://127.0.0.1:8080/api`
   - simples nacional, versão 0.0.6, `http://127.0.0.1:8082/api`
@@ -65,19 +66,21 @@ npm install
 npm run start:dev
 ```
 
-- Variáveis (só os nomes; valores no `.env.example` são de dev): `DATABASE_URL`, `DATABASE_URL_OWNER`, `PORT`, `RTC_REGIME_REGULAR_URL`, `RTC_SIMPLES_NACIONAL_URL`, `JWT_SECRET` (mínimo 32 caracteres).
+- Variáveis (só os nomes; valores no `.env.example` são de dev): `DATABASE_URL` (praxis_app, runtime, sujeito a RLS), `DATABASE_URL_OWNER` (praxis_owner, só migrations e preparo de teste), `PORT`, `RTC_REGIME_REGULAR_URL`, `RTC_SIMPLES_NACIONAL_URL`, `JWT_SECRET` (mínimo 32 caracteres).
+- Migrations: `npm run db:migrate` (usa `DATABASE_URL_OWNER` via `directUrl`). Cliente Prisma: `npm run db:generate`.
+- Testes de RLS (`src/prisma/rls.spec.ts`): exigem o banco do compose no ar e migrado. Sem banco ou sem as variáveis, FALHAM (nada de skip). Passo a passo no `app/README.md`, seção "Testes de RLS".
 - Se faltar ou for inválida, a subida para com mensagem listando **só os nomes** das variáveis com problema.
 - Subida na porta `PORT`, ligada em `127.0.0.1`.
 
 ### Comandos e verde atual
 
-Medidos em `app/backend` nesta tarefa (commit `b02484e`):
+Medidos em `app/backend` na Tarefa 2 (branch `feat/schema-rls`), com `.env` carregado (`set -a; . ./.env; set +a`):
 
-- `npm run build`: verde (nest build, sem erro).
-- `npm run lint`: verde (sem erro nem warning).
-- `npm test`: verde, 2 suítes e 7 testes (`env.spec.ts` e `saude/saude.spec.ts`).
-- Smoke real: `node dist/main.js` com o `.env.example` responde `GET /saude` com HTTP 200 e corpo `{"status":"ok"}`.
-- Banco: `docker compose up -d` subiu; `praxis_app` e `praxis_owner` conectam; ambos com `rolbypassrls = f` e `rolsuper = f`; banco `praxis_contab` com owner `praxis_owner`.
+- `npm run build`: verde.
+- `npm run lint`: verde.
+- `npm test`: verde, 3 suítes e 46 testes (`rls.spec.ts` com 39, `env.spec.ts` e `saude/saude.spec.ts` com 7). Saída sem warning.
+- Smoke da Tarefa 1 (`GET /saude` com `node dist/main.js`): verificado naquela tarefa, não repetido na Tarefa 2.
+- Banco: `praxis_app` e `praxis_owner` conectam; `praxis_app` com `rolbypassrls = f` e `rolsuper = f` (conferido pelo próprio teste de RLS).
 
 Armadilhas:
 - `pkill -f` pode matar o próprio shell que o chamou. Usar PID guardado.
@@ -101,20 +104,28 @@ Armadilhas:
 
 ## 6. Onde parou
 
-- **Feito nesta tarefa (Tarefa 1):** compose e roles do Postgres (`2a2eb07`), esqueleto do backend com `env.ts`, `GET /saude` e testes (`b02484e`), contrato da API (`docs/contrato-api.md`), este HANDOFF e o README.
-- **Verificado:** build, lint, testes e subida real do backend; banco subido e roles conferidos com psql via `docker exec`.
+- **Tarefas 0 e 1 em `develop`:** infra das calculadoras (merge `2b2c3b7`), compose e roles do Postgres, esqueleto do backend com `env.ts` e `GET /saude`, contrato da API.
+- **Feito na Tarefa 2 (branch `feat/schema-rls`, não mergeada em `develop`):**
+  - Schema Prisma (7 tabelas: Escritorio, Usuario, ModuloContratado, Cliente, Conferencia, Documento, ConferenciaItem) e migration base com CHECKs, GRANTs mínimos (sem DELETE para `praxis_app`) e RLS `ENABLE` + `FORCE` com policy `escritorio_proprio` em todas. Usuario tem também `usuario_login` (SELECT por e-mail, para o login).
+  - `PrismaService` (conexão como praxis_app) e `TenantPrismaService` com `comEscritorio` e `comLogin`. São os únicos lugares com `set_config`, sempre `LOCAL` dentro de transação.
+  - `rls.spec.ts` (39 testes após a revisão) escrito antes da implementação (RED: módulo ausente; depois GREEN).
+  - Mutantes rodados e restaurados (evidência no relatório da tarefa).
+- **Decisões de schema tomadas nesta tarefa (não estavam no brief literal):**
+  - FK composta `(conferenciaId, escritorioId)` de Documento para Conferencia, e de ConferenciaItem para Conferencia e Documento, com `UNIQUE(id, escritorioId)` no pai. Garante que filho e pai são do mesmo escritorio, o que a RLS sozinha não garante (a checagem de FK ignora RLS).
+  - FK simples de cada `escritorioId` para `Escritorio(id)`. Escritorio é a raiz do tenant, não outro módulo.
+  - CHECKs extras: `Usuario.email` minúsculo, `Cliente.uf` com 2 caracteres, `Cliente.cnpj` e `Documento.emitenteCnpj` com 14 dígitos, `Cliente.municipio` com 7 dígitos.
+- **Verificado:** build, lint e 46 testes verdes; os três mutantes do brief com evidência; `prisma migrate deploy` aplicado como `praxis_owner`.
 - **Presumido / não verificado:**
-  - As rotas de negócio do contrato não existem no código. São só proposta.
-  - Não há migration nem tabela. Não há conexão do backend com o banco (`DATABASE_URL` é validada, não usada).
-  - Não foi testado o `docker compose up` de `infra/` (calculadoras) nesta tarefa. Quem confirmou as calculadoras foi a Tarefa 0.
-- **Estado do ambiente:** container `app-postgres-1` parado (`docker compose down`). Volume `app_praxis_contab_pgdata` existe e guarda o banco de dev. Nenhum servidor do backend rodando.
-- **Tarefa 0 (infra das calculadoras):** o merge `2b2c3b7` aparece em `develop` no git. O ledger registrou que o dono ainda não tinha decidido a respeito, então confirmar com ele antes de tratar isso como fechado.
+  - Não há auth, login nem endpoint de negócio ainda. `comLogin` existe e está testado, mas nenhuma rota o usa.
+  - A migration base foi aplicada só no banco de dev local. Não há migration de produção nem teste em outro Postgres.
+  - Não foi testado o `docker compose up` de `infra/` (calculadoras) nesta tarefa.
+- **Estado do ambiente:** container `app-postgres-1` parado (`docker compose down`), volume `app_praxis_contab_pgdata` mantido (banco de dev). Nenhum servidor do backend rodando.
 
 ## 7. O que falta
 
 Ordem vem do plano. Próximos passos previstos:
 
-1. Tarefa 2 em diante do plano (ler `docs/superpowers/plans/...`).
+1. Tarefa 2 em diante do plano (ler `docs/superpowers/plans/...`). Antes da Tarefa 3, a Tarefa 2 precisa ser mergeada em `develop` (merge `--no-ff`, branch apagada), o que é feito sem pedir aprovação porque `develop` não é produção.
 2. Antes de implementar `conferencia`: fechar as pendências do contrato (seção "Pendências do contrato" de `docs/contrato-api.md`).
 3. Dependências externas:
    - decisão do dono sobre o banco do Simples Nacional (ver seção 8).
