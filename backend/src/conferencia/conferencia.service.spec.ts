@@ -839,6 +839,27 @@ describe('reprocessar', () => {
     expect((await lerConf(esc, id)).status).toBe('concluida');
   });
 
+  it('documento de outra conferência do mesmo escritório responde 404 (não cruza conferências)', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(91), crt: 3 }]);
+    const primeira = await service.criar(esc, [
+      {
+        nome: 'a.xml',
+        conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(91) }),
+      },
+    ]);
+    await service.aguardarFila();
+    const segunda = await service.criar(esc, [
+      {
+        nome: 'b.xml',
+        conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(91) }),
+      },
+    ]);
+    await service.aguardarFila();
+    const [doc] = await lerDocs(esc, primeira.id);
+    const erro = await erroDe(service.reprocessar(esc, segunda.id, doc.id));
+    expect(erro.getStatus()).toBe(404);
+  });
+
   it('pendente vira calculado depois de cadastrar o cliente', async () => {
     const esc = await criarEscritorio([]);
     const { id } = await service.criar(esc, [
