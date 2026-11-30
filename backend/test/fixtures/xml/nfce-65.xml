@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe43260311222333000181650010000000031000000033" versao="4.00">
+    <ide>
+      <cUF>43</cUF>
+      <cNF>00000004</cNF>
+      <natOp>VENDA AO CONSUMIDOR</natOp>
+      <mod>65</mod>
+      <serie>1</serie>
+      <nNF>4</nNF>
+      <dhEmi>2027-01-20T19:45:00-03:00</dhEmi>
+      <tpNF>1</tpNF>
+      <idDest>1</idDest>
+      <cMunFG>4314902</cMunFG>
+      <tpImp>4</tpImp>
+    </ide>
+    <emit>
+      <CNPJ>11222333000181</CNPJ>
+      <xNome>EMPRESA FICTICIA ALFA LTDA</xNome>
+      <enderEmit>
+        <xLgr>RUA EXEMPLO</xLgr>
+        <nro>100</nro>
+        <xBairro>CENTRO</xBairro>
+        <cMun>4314902</cMun>
+        <xMun>MUNICIPIO FICTICIO</xMun>
+        <UF>RS</UF>
+        <CEP>90000000</CEP>
+      </enderEmit>
+      <CRT>1</CRT>
+    </emit>
+    <det nItem="1">
+      <prod>
+        <cProd>004</cProd>
+        <xProd>CAFE FICTICIO</xProd>
+        <NCM>09012100</NCM>
+        <CFOP>5102</CFOP>
+        <uCom>UN</uCom>
+        <qCom>1.0000</qCom>
+        <vUnCom>80.0000000000</vUnCom>
+        <vProd>80.00</vProd>
+      </prod>
+      <imposto>
+        <IBSCBS>
+          <CST>000</CST>
+          <cClassTrib>000001</cClassTrib>
+          <gIBSCBS>
+            <vBC>80.00</vBC>
+            <vIBS>0.01</vIBS>
+            <gCBS>
+              <vCBS>0.70</vCBS>
+            </gCBS>
+          </gIBSCBS>
+        </IBSCBS>
+      </imposto>
+    </det>
+  </infNFe>
+</NFe>

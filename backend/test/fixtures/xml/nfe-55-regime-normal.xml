@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<NFe xmlns="http://www.portalfiscal.inf.br/nfe">
+  <infNFe Id="NFe43260312345678000195550010000000021000000022" versao="4.00">
+    <ide>
+      <cUF>43</cUF>
+      <cNF>00000002</cNF>
+      <natOp>PRESTACAO DE SERVICO</natOp>
+      <mod>55</mod>
+      <serie>1</serie>
+      <nNF>2</nNF>
+      <dhEmi>2027-06-15T16:30:00-03:00</dhEmi>
+      <tpNF>1</tpNF>
+      <idDest>1</idDest>
+      <cMunFG>4314902</cMunFG>
+      <tpImp>1</tpImp>
+    </ide>
+    <emit>
+      <CNPJ>12345678000195</CNPJ>
+      <xNome>EMPRESA FICTICIA BETA LTDA</xNome>
+      <enderEmit>
+        <xLgr>AVENIDA EXEMPLO</xLgr>
+        <nro>200</nro>
+        <xBairro>CENTRO</xBairro>
+        <cMun>4314902</cMun>
+        <xMun>MUNICIPIO FICTICIO</xMun>
+        <UF>RS</UF>
+        <CEP>90010000</CEP>
+      </enderEmit>
+      <IE>9876543210</IE>
+      <CRT>3</CRT>
+    </emit>
+    <det nItem="1">
+      <prod>
+        <cProd>SERV-01</cProd>
+        <xProd>CONSULTORIA FICTICIA</xProd>
+        <NCM>00000000</NCM>
+        <CFOP>5949</CFOP>
+        <uCom>UN</uCom>
+        <qCom>1.0000</qCom>
+        <vUnCom>1000.0000000000</vUnCom>
+        <vProd>1000.00</vProd>
+      </prod>
+      <imposto>
+        <IBSCBS>
+          <CST>200</CST>
+          <cClassTrib>200028</cClassTrib>
+          <gIBSCBS>
+            <vBC>1050.00</vBC>
+            <vIBS>0.52</vIBS>
+            <gCBS>
+              <vCBS>92.40</vCBS>
+            </gCBS>
+          </gIBSCBS>
+        </IBSCBS>
+      </imposto>
+    </det>
+  </infNFe>
+</NFe>
