@@ -138,6 +138,9 @@ export class ConferenciaService {
     documentoId: string,
   ): Promise<void> {
     await this.tenant.comEscritorio(escritorioId, async (tx) => {
+      // Trava antes de ler o estado: dois reprocessamentos do mesmo documento se serializam
+      // e o segundo já enxerga o estado novo (vira 409).
+      await bloquearConferencia(tx, escritorioId, conferenciaId);
       const doc = await tx.documento.findFirst({
         where: { id: documentoId, conferenciaId, escritorioId },
         select: { status: true },
@@ -152,7 +155,6 @@ export class ConferenciaService {
           'Documento não pode ser reprocessado neste estado.',
         );
       }
-      await bloquearConferencia(tx, escritorioId, conferenciaId);
       // updateMany com o estado lido: se outro reprocessamento mexeu antes, não há linha e vira 409.
       const marcado = await tx.documento.updateMany({
         where: { id: documentoId, escritorioId, status: doc.status },

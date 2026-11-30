@@ -634,16 +634,22 @@ describe('processar documento: pendências, falhas e estados', () => {
       conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(16) }),
     }));
     await service.criar(esc, arquivos);
-    await ate(() => soltar.length === 3);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(soltar.length).toBe(3);
-    for (let liberados = 0; liberados < 6; liberados++) {
-      await ate(() => soltar.length > 0);
-      soltar.shift()?.();
+    try {
+      await ate(() => soltar.length >= 3);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(soltar.length).toBe(3);
+      for (let liberados = 0; liberados < 6; liberados++) {
+        await ate(() => soltar.length > 0);
+        soltar.shift()?.();
+      }
+      await service.aguardarFila();
+      expect(rtc.pico).toBe(3);
+      expect(rtc.chamadas).toHaveLength(6);
+    } finally {
+      // falha do teste não pode deixar cálculo preso (a fila e o banco travariam o resto da suíte)
+      rtc.comportamento = async (op) => padrao(op);
+      soltar.splice(0).forEach((liberar) => liberar());
     }
-    await service.aguardarFila();
-    expect(rtc.pico).toBe(3);
-    expect(rtc.chamadas).toHaveLength(6);
   });
 });
 
@@ -1050,12 +1056,151 @@ describe('revisão: falhas, encoding e fechamento da conferência', () => {
       },
     ]);
     await ate(() => rtc.chamadas.length === 1);
-    // b já está pendente (sem cliente), a ainda calcula: não conclui
+    // espera b virar pendente (sem cliente) enquanto a segue calculando
+    for (let i = 0; i < 400; i++) {
+      const docs = await lerDocs(esc, id);
+      if (docs.some((d) => d.status === 'pendente')) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    // b está pendente, a ainda calcula: não conclui
     expect((await lerConf(esc, id)).status).toBe('processando');
     soltar();
     await service.aguardarFila();
     expect((await lerConf(esc, id)).status).toBe('concluida');
     const docs = await lerDocs(esc, id);
     expect(docs.map((d) => d.status).sort()).toEqual(['calculado', 'pendente']);
+  });
+
+  it('erro do Prisma que não é P2002 (ex.: P2034) propaga e não vira duplicata', async () => {
+    const esc = await criarEscritorio([]);
+    const tenant = modulo.get(TenantPrismaService);
+    const original = tenant.comEscritorio.bind(tenant);
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    let chamada = 0;
+    const espia = jest
+      .spyOn(tenant, 'comEscritorio')
+      .mockImplementation((e, fn) =>
+        ++chamada === 2
+          ? Promise.reject(
+              new Prisma.PrismaClientKnownRequestError('conflito', {
+                code: 'P2034',
+                clientVersion: 'teste',
+              }),
+            )
+          : original(e, fn),
+      );
+    let falhou: unknown;
+    try {
+      await service.criar(esc, [
+        {
+          nome: 'a.xml',
+          conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(75) }),
+        },
+      ]);
+    } catch (erro) {
+      falhou = erro;
+    } finally {
+      espia.mockRestore();
+      log.mockRestore();
+    }
+    expect(falhou).toBeInstanceOf(Prisma.PrismaClientKnownRequestError);
+    await service.aguardarFila();
+  });
+
+  it('arquivo binário rejeitado: a chave é o sha256 dos bytes originais (sem passar por texto)', async () => {
+    const esc = await criarEscritorio([]);
+    const lixo = Buffer.from([0xff, 0xfe, 0xfd, 0x00, 0x80, 0xc7, 0x01]);
+    const { id } = await service.criar(esc, [
+      { nome: 'x.bin', conteudo: lixo },
+    ]);
+    await service.aguardarFila();
+    const [doc] = await lerDocs(esc, id);
+    expect(doc).toMatchObject({
+      status: 'rejeitado',
+      xmlOriginal: '',
+      hash: sha256(lixo),
+      chaveAcesso: `REJEITADO:${sha256(lixo)}`,
+    });
+  });
+
+  it('reprocessar relê os bytes originais: unidade com acento chega intacta à calculadora', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(76), crt: 3 }]);
+    rtc.comportamento = () =>
+      Promise.reject(new RtcIndisponivelError('REGIME_REGULAR'));
+    const utf = nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(76) })
+      .toString('utf8')
+      .replace('encoding="UTF-8"', 'encoding="ISO-8859-1"')
+      .replace('<uCom>UN</uCom>', '<uCom>CAIXÇ</uCom>');
+    const { id } = await service.criar(esc, [
+      { nome: 'l1.xml', conteudo: Buffer.from(utf, 'latin1') },
+    ]);
+    await service.aguardarFila();
+    const [falhou] = await lerDocs(esc, id);
+    expect(falhou.status).toBe('falha_temporaria');
+
+    rtc.comportamento = async (op) => padrao(op);
+    rtc.chamadas = [];
+    await service.reprocessar(esc, id, falhou.id);
+    await service.aguardarFila();
+    expect(rtc.chamadas[0].itens[0].unidade).toBe('CAIXÇ');
+  });
+
+  it('exceção fora da calculadora (XML guardado ilegível) marca falha_temporaria e fecha a conferência', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(77), crt: 3 }]);
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const { id } = await service.criar(esc, [
+      {
+        nome: 'a.xml',
+        conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(77) }),
+      },
+    ]);
+    await service.aguardarFila();
+    const [doc] = await lerDocs(esc, id);
+    // simula corrupção: documento volta a falha_temporaria com XML guardado inválido
+    await tenantOwner.comEscritorio(esc, (tx) =>
+      tx.documento.update({
+        where: { id: doc.id },
+        data: {
+          status: 'falha_temporaria',
+          xmlOriginal: Buffer.from('<lixo').toString('base64'),
+        },
+      }),
+    );
+    try {
+      await service.reprocessar(esc, id, doc.id);
+      await service.aguardarFila();
+    } finally {
+      log.mockRestore();
+    }
+    const [depois] = await lerDocs(esc, id);
+    expect(depois.status).toBe('falha_temporaria');
+    expect((await lerConf(esc, id)).status).toBe('concluida');
+  });
+
+  it('dois reprocessamentos simultâneos do mesmo documento: um passa, o outro leva 409', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(78), crt: 3 }]);
+    rtc.comportamento = () =>
+      Promise.reject(new RtcIndisponivelError('REGIME_REGULAR'));
+    const { id } = await service.criar(esc, [
+      {
+        nome: 'a.xml',
+        conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(78) }),
+      },
+    ]);
+    await service.aguardarFila();
+    const [falhou] = await lerDocs(esc, id);
+    rtc.comportamento = async (op) => padrao(op);
+    rtc.chamadas = [];
+    const resultados = await Promise.allSettled([
+      service.reprocessar(esc, id, falhou.id),
+      service.reprocessar(esc, id, falhou.id),
+    ]);
+    await service.aguardarFila();
+    expect(resultados.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const rejeitado = resultados.find((r) => r.status === 'rejected');
+    const erro = (rejeitado as PromiseRejectedResult).reason as ErroApi;
+    expect(erro.getStatus()).toBe(409);
+    expect(erro.getResponse()).toMatchObject({ codigo: 'ESTADO_INVALIDO' });
+    expect(rtc.chamadas).toHaveLength(1);
   });
 });
