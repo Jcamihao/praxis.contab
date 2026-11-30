@@ -11,18 +11,18 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 ## 2. Repositório
 
-- **Caminho local:** `/home/caminhao/coding/praxis./praxis.contab/app`
+- **Caminho local:** `/home/caminhao/coding/praxis./praxis.contab` (era `praxis.contab/app` até 2026-11-30; a pasta foi achatada para a raiz e `backend/` ficou na raiz do repositório). Pesquisa dos repos da Receita: `docs/HANDOFF-pesquisa.md`
 - **Remoto:** sem remoto. Push não feito (nem possível ainda).
 - **Convenção de commit:** prosa em português, primeira linha no formato `tipo: descrição` (`chore:`, `docs:`, `feat:`, `fix:`). Commit termina com a linha `Co-Authored-By` do harness.
-- **Estado do git:** branch `feat/servico-conferencia` com os commits da Tarefa 6 (serviço da conferência), ainda não mergeada em `develop`. Tarefas 0 a 5 já estão em `develop` (última: merge `e421892`). Ver "Onde parou".
+- **Estado do git (2026-11-30):** Tarefa 6 (serviço da conferência) já mesclada em `develop` (merge `8f0d6b0`) e a branch apagada. Ver "Onde parou".
 
 ### Branch de trabalho
 
-- **Branch atual:** `feat/servico-conferencia`
-- **Tipo:** feat
-- **Base:** `develop` (`develop` tem as Tarefas 0 a 5, último merge `e421892`)
+- **Branch atual:** `develop`, nenhuma branch de trabalho aberta. A próxima tarefa abre `feat/<nome>` a partir de `develop`.
+- **Tipo:** não se aplica
+- **Base:** `develop` (tem as Tarefas 0 a 6, último merge `8f0d6b0`)
 - **No remoto:** não (sem remoto configurado)
-- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/servico-conferencia`. Se divergir, avisar antes de qualquer commit.
+- **Confirmação no início da sessão:** `git branch --show-current` deve dar `develop` (ou a branch da tarefa aberta). Se divergir, avisar antes de qualquer commit.
 
 ### Últimos commits relevantes
 
