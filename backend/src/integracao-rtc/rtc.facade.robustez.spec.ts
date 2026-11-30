@@ -520,8 +520,9 @@ describe('RtcFacade: robustez', () => {
       }));
       const erro = await facade
         .calcular(operacao('2026-06-01T10:00:00-03:00'))
-        .catch((e: unknown) => e as Error);
-      expect(erro.message).not.toMatch(/xml|12345678000195|op-r/);
+        .catch((e: unknown) => e);
+      expect(erro).toBeInstanceOf(Error);
+      expect((erro as Error).message).not.toMatch(/xml|12345678000195|op-r/);
     });
   });
 
@@ -579,9 +580,10 @@ describe('RtcFacade: robustez', () => {
     it('mensagem do erro traz só o nome do campo, não o valor', async () => {
       const erro = await facade
         .calcular(operacao('2026-06-01T10:00:00-03:00', { uf: 'S&' }))
-        .catch((e: unknown) => e as Error);
-      expect(erro.message).toContain('uf');
-      expect(erro.message).not.toContain('S&');
+        .catch((e: unknown) => e);
+      expect(erro).toBeInstanceOf(Error);
+      expect((erro as Error).message).toContain('uf');
+      expect((erro as Error).message).not.toContain('S&');
     });
 
     it('simples: dhFatoGerador inválido também é recusado; sem itens também', async () => {
