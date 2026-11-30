@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'crypto';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Prisma, PrismaClient } from '@prisma/client';
+import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { ErroApi } from '../comum';
 import {
@@ -921,5 +922,140 @@ describe('reprocessar', () => {
     const [doc] = await lerDocs(esc, id);
     const erro = await erroDe(service.reprocessar(esc, id, doc.id));
     expect(erro.getStatus()).toBe(409);
+  });
+});
+
+describe('revisão: falhas, encoding e fechamento da conferência', () => {
+  it('erro que não é duplicata ao gravar um arquivo propaga, sem perder os outros, e o reenvio não duplica', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(70), crt: 3 }]);
+    const arquivos = [1, 2, 3].map((n) => ({
+      nome: `${n}.xml`,
+      conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(70) }),
+    }));
+    const log = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const tenant = modulo.get(TenantPrismaService);
+    const original = tenant.comEscritorio.bind(tenant);
+    let chamada = 0;
+    // 1a chamada: cria a conferência; 3a: grava o 2o arquivo (falha de banco simulada).
+    const espia = jest
+      .spyOn(tenant, 'comEscritorio')
+      .mockImplementation((e, fn) =>
+        ++chamada === 3
+          ? Promise.reject(new Error('queda do banco'))
+          : original(e, fn),
+      );
+    let falhou: unknown;
+    try {
+      await service.criar(esc, arquivos);
+    } catch (erro) {
+      falhou = erro;
+    } finally {
+      espia.mockRestore();
+      log.mockRestore();
+    }
+    expect((falhou as Error).message).toBe('queda do banco');
+    await service.aguardarFila();
+    const docs = await lerDocs(esc);
+    expect(docs).toHaveLength(2);
+    expect(docs.every((d) => d.status === 'calculado')).toBe(true);
+
+    // reenvio: os dois já gravados são duplicata; só o que faltou entra
+    await service.criar(esc, arquivos);
+    await service.aguardarFila();
+    expect(await lerDocs(esc)).toHaveLength(3);
+  });
+
+  it('ISO-8859-1 com acento: bytes originais em base64, hash do original e reprocessar relê sem corromper', async () => {
+    const esc = await criarEscritorio([]);
+    const utf = nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(71) })
+      .toString('utf8')
+      .replace('encoding="UTF-8"', 'encoding="ISO-8859-1"')
+      .replace('EMPRESA FICTICIA', 'AÇÚCAR E AÇAÍ LTDA');
+    const bytes = Buffer.from(utf, 'latin1');
+    expect(bytes.includes(0xc7)).toBe(true);
+    const { id } = await service.criar(esc, [
+      { nome: 'l1.xml', conteudo: bytes },
+    ]);
+    await service.aguardarFila();
+    const [pendente] = await lerDocs(esc, id);
+    expect(pendente).toMatchObject({
+      status: 'pendente',
+      pendencia: 'CLIENTE_NAO_CADASTRADO',
+      hash: sha256(bytes),
+    });
+    expect(Buffer.from(pendente.xmlOriginal, 'base64').equals(bytes)).toBe(
+      true,
+    );
+
+    await tenantOwner.comEscritorio(esc, (tx) =>
+      tx.cliente.create({
+        data: {
+          escritorioId: esc,
+          cnpj: cnpjDe(71),
+          razaoSocial: 'Cliente ficticio',
+          crt: 3,
+          uf: 'RS',
+          codigoUf: 43,
+          municipio: 4314902,
+        },
+      }),
+    );
+    await service.reprocessar(esc, id, pendente.id);
+    await service.aguardarFila();
+    const [depois] = await lerDocs(esc, id);
+    expect(depois.status).toBe('calculado');
+    expect(Buffer.from(depois.xmlOriginal, 'base64').equals(bytes)).toBe(true);
+  });
+
+  it('arquivo de exatamente 5 MB não é rejeitado por tamanho; 5 MB + 1 byte é', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(72), crt: 3 }]);
+    const base = nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(72) });
+    const limite = 5 * 1024 * 1024;
+    const exato = Buffer.concat([
+      base,
+      Buffer.alloc(limite - base.byteLength, 0x20),
+    ]);
+    const passa = Buffer.concat([exato, Buffer.from(' ')]);
+    const { id } = await service.criar(esc, [
+      { nome: 'exato.xml', conteudo: exato },
+      { nome: 'passa.xml', conteudo: passa },
+    ]);
+    await service.aguardarFila();
+    const docs = await lerDocs(esc, id);
+    const motivos = docs.map((d) => d.motivo);
+    expect(motivos).toEqual(expect.arrayContaining(['ARQUIVO_GRANDE']));
+    expect(docs.filter((d) => d.motivo === 'ARQUIVO_GRANDE')).toHaveLength(1);
+    expect(docs.find((d) => d.nomeArquivo === 'exato.xml')?.status).not.toBe(
+      'rejeitado',
+    );
+  });
+
+  it('a conferência só fica concluida quando nenhum documento está processando; pendente não bloqueia', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(73), crt: 3 }]);
+    let soltar: () => void = () => undefined;
+    rtc.comportamento = (op) =>
+      new Promise<ResultadoRtc>((resolve) => {
+        soltar = () => {
+          void padrao(op).then(resolve);
+        };
+      });
+    const { id } = await service.criar(esc, [
+      {
+        nome: 'a.xml',
+        conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(73) }),
+      },
+      {
+        nome: 'b.xml',
+        conteudo: nfe({ chave: chaveDe(proximo()), cnpj: cnpjDe(74) }),
+      },
+    ]);
+    await ate(() => rtc.chamadas.length === 1);
+    // b já está pendente (sem cliente), a ainda calcula: não conclui
+    expect((await lerConf(esc, id)).status).toBe('processando');
+    soltar();
+    await service.aguardarFila();
+    expect((await lerConf(esc, id)).status).toBe('concluida');
+    const docs = await lerDocs(esc, id);
+    expect(docs.map((d) => d.status).sort()).toEqual(['calculado', 'pendente']);
   });
 });

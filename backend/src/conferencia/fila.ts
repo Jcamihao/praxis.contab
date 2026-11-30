@@ -25,7 +25,9 @@ export class FilaProcessamento {
     while (this.ativos < this.limite && this.pendentes.length > 0) {
       const tarefa = this.pendentes.shift() as () => Promise<void>;
       this.ativos++;
-      tarefa()
+      // Promise.resolve().then: tarefa que lança de forma síncrona também não trava a fila.
+      Promise.resolve()
+        .then(tarefa)
         .catch(() => undefined)
         .finally(() => {
           this.ativos--;

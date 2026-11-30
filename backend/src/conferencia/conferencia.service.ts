@@ -35,21 +35,27 @@ const sha256 = (conteudo: Buffer): string =>
 // assim a contagem de 'processando' e a merge de versoes não se perdem em concorrência.
 async function bloquearConferencia(
   tx: Tx,
+  escritorioId: string,
   conferenciaId: string,
 ): Promise<void> {
-  await tx.$queryRaw`SELECT "id" FROM "Conferencia" WHERE "id" = ${conferenciaId} FOR UPDATE`;
+  await tx.$queryRaw`SELECT "id" FROM "Conferencia" WHERE "id" = ${conferenciaId} AND "escritorioId" = ${escritorioId} FOR UPDATE`;
 }
+
+// Só nome da classe do erro vai para log: a mensagem pode ecoar dado do cliente.
+const nomeDoErro = (erro: unknown): string =>
+  erro instanceof Error ? erro.name : typeof erro;
 
 async function fecharSeNecessario(
   tx: Tx,
+  escritorioId: string,
   conferenciaId: string,
 ): Promise<void> {
   const processando = await tx.documento.count({
-    where: { conferenciaId, status: 'processando' },
+    where: { escritorioId, conferenciaId, status: 'processando' },
   });
   if (processando === 0) {
     await tx.conferencia.update({
-      where: { id: conferenciaId },
+      where: { id: conferenciaId, escritorioId },
       data: { status: 'concluida' },
     });
   }
@@ -87,25 +93,40 @@ export class ConferenciaService {
     );
 
     const aCalcular: string[] = [];
+    let falhaInesperada: unknown;
     for (const arquivo of arquivos) {
-      const documentoId = await this.gravarArquivo(
-        escritorioId,
-        conferencia.id,
-        arquivo,
-      );
-      if (documentoId) aCalcular.push(documentoId);
+      try {
+        const documentoId = await this.gravarArquivo(
+          escritorioId,
+          conferencia.id,
+          arquivo,
+        );
+        if (documentoId) aCalcular.push(documentoId);
+      } catch (erro) {
+        // Falha que não é duplicata: segue com os demais e propaga no fim (o reenvio é seguro,
+        // porque o que já foi gravado vira duplicata e é descartado).
+        falhaInesperada ??= erro;
+      }
     }
 
     if (aCalcular.length === 0) {
       await this.tenant.comEscritorio(escritorioId, async (tx) => {
-        await bloquearConferencia(tx, conferencia.id);
-        await fecharSeNecessario(tx, conferencia.id);
+        await bloquearConferencia(tx, escritorioId, conferencia.id);
+        await fecharSeNecessario(tx, escritorioId, conferencia.id);
       });
     }
     for (const documentoId of aCalcular) {
       this.fila.enfileirar(() =>
         this.processarSeguro(escritorioId, documentoId),
       );
+    }
+    if (falhaInesperada !== undefined) {
+      this.logger.error(
+        `Falha ao gravar documento de conferência ${conferencia.id}: ${nomeDoErro(falhaInesperada)}`,
+      );
+      throw falhaInesperada instanceof Error
+        ? falhaInesperada
+        : new Error('Falha ao gravar documento');
     }
     return { id: conferencia.id };
   }
@@ -131,7 +152,7 @@ export class ConferenciaService {
           'Documento não pode ser reprocessado neste estado.',
         );
       }
-      await bloquearConferencia(tx, conferenciaId);
+      await bloquearConferencia(tx, escritorioId, conferenciaId);
       // updateMany com o estado lido: se outro reprocessamento mexeu antes, não há linha e vira 409.
       const marcado = await tx.documento.updateMany({
         where: { id: documentoId, escritorioId, status: doc.status },
@@ -145,7 +166,7 @@ export class ConferenciaService {
         );
       }
       await tx.conferencia.update({
-        where: { id: conferenciaId },
+        where: { id: conferenciaId, escritorioId },
         data: { status: 'processando' },
       });
     });
@@ -194,10 +215,7 @@ export class ConferenciaService {
       ) {
         return undefined;
       }
-      this.logger.error(
-        `Falha ao gravar documento de conferência ${conferenciaId}: ${(erro as Error).name}`,
-      );
-      return undefined;
+      throw erro;
     }
   }
 
@@ -256,9 +274,7 @@ export class ConferenciaService {
     try {
       await this.processar(escritorioId, documentoId);
     } catch (erro) {
-      this.logger.error(
-        `Documento ${documentoId} falhou: ${(erro as Error).name}`,
-      );
+      this.logger.error(`Documento ${documentoId} falhou: ${nomeDoErro(erro)}`);
       await this.marcarFalha(escritorioId, documentoId).catch(() => undefined);
     }
   }
@@ -328,7 +344,7 @@ export class ConferenciaService {
     } catch (erro) {
       // Calculadora falhou (fora do ar, contrato ou entrada): falha temporária, nunca divergência.
       this.logger.warn(
-        `Cálculo do documento ${documentoId} falhou: ${(erro as Error).name}`,
+        `Cálculo do documento ${documentoId} falhou: ${nomeDoErro(erro)}`,
       );
       await this.gravarPlano(
         escritorioId,
@@ -404,7 +420,7 @@ export class ConferenciaService {
     },
   ): Promise<void> {
     await this.tenant.comEscritorio(escritorioId, async (tx) => {
-      await bloquearConferencia(tx, conferenciaId);
+      await bloquearConferencia(tx, escritorioId, conferenciaId);
       const atual = await tx.documento.findFirst({
         where: { id: documentoId, escritorioId, status: 'processando' },
         select: { id: true },
@@ -414,7 +430,7 @@ export class ConferenciaService {
       // Itens só entram uma vez, na passagem que chega a 'calculado'.
       if (resultado.itens.length > 0) {
         const jaTem = await tx.conferenciaItem.count({
-          where: { documentoId },
+          where: { escritorioId, documentoId },
         });
         if (jaTem === 0) {
           await tx.conferenciaItem.createMany({
@@ -429,7 +445,7 @@ export class ConferenciaService {
       }
 
       await tx.documento.update({
-        where: { id: documentoId },
+        where: { id: documentoId, escritorioId },
         data: {
           status: resultado.status,
           pendencia: resultado.pendencia,
@@ -439,18 +455,18 @@ export class ConferenciaService {
 
       if (resultado.versao) {
         const conf = await tx.conferencia.findUniqueOrThrow({
-          where: { id: conferenciaId },
+          where: { id: conferenciaId, escritorioId },
           select: { versoes: true },
         });
         const versoes = { ...(conf.versoes as Record<string, string>) };
         versoes[resultado.versao.calculadora] = resultado.versao.versao;
         await tx.conferencia.update({
-          where: { id: conferenciaId },
+          where: { id: conferenciaId, escritorioId },
           data: { versoes },
         });
       }
 
-      await fecharSeNecessario(tx, conferenciaId);
+      await fecharSeNecessario(tx, escritorioId, conferenciaId);
     });
   }
 
@@ -464,12 +480,12 @@ export class ConferenciaService {
         select: { conferenciaId: true },
       });
       if (!doc) return;
-      await bloquearConferencia(tx, doc.conferenciaId);
+      await bloquearConferencia(tx, escritorioId, doc.conferenciaId);
       await tx.documento.update({
-        where: { id: documentoId },
+        where: { id: documentoId, escritorioId },
         data: { status: 'falha_temporaria' },
       });
-      await fecharSeNecessario(tx, doc.conferenciaId);
+      await fecharSeNecessario(tx, escritorioId, doc.conferenciaId);
     });
   }
 }

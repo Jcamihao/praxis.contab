@@ -206,6 +206,72 @@ describe('consolidarItens', () => {
     });
   });
 
+  it('a maior diferença em valor absoluto vence, mesmo negativa (calculado - nota)', () => {
+    const itens = consolidarItens(
+      enviados,
+      [{ numero: 1, estado: 'SIMULADO', vCbs: '8.82', vIbs: '0.05' }],
+      { 1: { vCbs: '8.80', vIbs: '0.10' } },
+    );
+    expect(itens[0]).toMatchObject({
+      estado: 'divergente',
+      diferenca: '-0.05',
+    });
+  });
+
+  it('diferença positiva maior que a negativa vence', () => {
+    const itens = consolidarItens(
+      enviados,
+      [{ numero: 1, estado: 'SIMULADO', vCbs: '8.90', vIbs: '0.09' }],
+      { 1: { vCbs: '8.80', vIbs: '0.10' } },
+    );
+    expect(itens[0]).toMatchObject({ estado: 'divergente', diferenca: '0.1' });
+  });
+
+  it('vIs só é comparado quando a nota traz vIs', () => {
+    const semIs = consolidarItens(
+      enviados,
+      [
+        {
+          numero: 1,
+          estado: 'SIMULADO',
+          vCbs: '8.80',
+          vIbs: '0.10',
+          vIs: '99.00',
+        },
+      ],
+      { 1: { vCbs: '8.80', vIbs: '0.10' } },
+    );
+    expect(semIs[0]).toMatchObject({ estado: 'ok', diferenca: '0' });
+    const comIs = consolidarItens(
+      enviados,
+      [
+        {
+          numero: 1,
+          estado: 'SIMULADO',
+          vCbs: '8.80',
+          vIbs: '0.10',
+          vIs: '5.00',
+        },
+      ],
+      { 1: { vCbs: '8.80', vIbs: '0.10', vIs: '4.00' } },
+    );
+    expect(comIs[0]).toMatchObject({
+      estado: 'divergente',
+      diferenca: '1',
+      vIsNota: '4.00',
+      vIsCalculado: '5.00',
+    });
+  });
+
+  it('com grupo mas sem nenhum valor calculado comparável o item é simulado', () => {
+    const itens = consolidarItens(
+      enviados,
+      [{ numero: 1, estado: 'SIMULADO' }],
+      { 1: { vCbs: '8.80', vIbs: '0.10' } },
+    );
+    expect(itens[0]).toMatchObject({ estado: 'simulado', diferenca: null });
+  });
+
   it('sem grupo na nota o item é simulado, sem diferença', () => {
     const itens = consolidarItens(
       enviados,
