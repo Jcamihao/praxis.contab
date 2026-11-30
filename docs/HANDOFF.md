@@ -26,7 +26,7 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 ### Últimos commits relevantes
 
-- Tarefa 6 em `feat/servico-conferencia` (commits, do mais antigo ao mais novo): `241214d` (migration), `6a231cf` e `0905b2b` (fixtures do RLS com `nomeArquivo`), `d1a374c` (comparador e mapeador), `635ec0c` (processador), `cb8d2c4` (serviço, fila e módulo), `3025dee` (teste de reprocessar entre conferências), mais o commit de docs.
+- Tarefa 6 em `feat/servico-conferencia` (commits, do mais antigo ao mais novo): `241214d` (migration), `6a231cf` e `0905b2b` (fixtures do RLS com `nomeArquivo`), `d1a374c` (comparador e mapeador), `635ec0c` (processador), `cb8d2c4` (serviço, fila e módulo), `3025dee` (teste de reprocessar entre conferências), docs, e os commits de revisão (`9bd4ebf` tipos e tempos de teste, `7411059` escritorioId em toda query, falha de gravação propaga, fila robusta, `50fd148` trava no reprocessar e testes de mutantes).
 - Tarefa 5 em `develop` (merge `e421892`): `416a58b` (extração e tipos, com fast-xml-parser 5.11.2), `ee93235` (defesas contra entrada hostil), `5ab4d67` (fixtures hostis com NF-e completa), mais o commit de docs.
 - `d26fa21` merge: núcleo `integracao-rtc` (Tarefa 4, em `develop`)
 
@@ -84,8 +84,8 @@ npm run start:dev
 
 Medidos em `app/backend` na Tarefa 2 (branch `feat/schema-rls`), com `.env` carregado (`set -a; . ./.env; set +a`):
 
-- `npm run build`, `npm run lint`, `npm run format:check`: verdes (ver número na seção "Onde parou").
-- `npm test` (Tarefa 6): 14 suítes, 390 testes, verde e sem saída de console (com o Postgres no ar e migrado). Testes de auth, módulos, fronteira, RLS e conferência precisam do banco no ar.
+- `npm run build`, `npm run lint`, `npm run format:check` e `npx tsc --noEmit -p tsconfig.json`: verdes (ver número na seção "Onde parou").
+- `npm test` (Tarefa 6, após a revisão): 15 suítes, 406 testes, verde e sem saída de console (com o Postgres no ar e migrado). Testes de auth, módulos, fronteira, RLS e conferência precisam do banco no ar.
 - `npm run test:contrato`: teste de contrato `@contrato` contra as calculadoras reais (5 testes, verdes). Fica FORA do `npm test`. Precisa dos containers no ar, em `app/`: `export DOCKER_CONFIG=<dir com config vazia>; docker compose -f infra/docker-compose.calc.yml up -d --no-build` (portas 127.0.0.1:8080 regime e 127.0.0.1:8082 Simples). Sem os containers, falha (sem skip). Ao terminar: `docker compose -f infra/docker-compose.calc.yml down`.
 
 Armadilhas:
@@ -119,9 +119,9 @@ Armadilhas:
   - `reprocessar`: só `falha_temporaria` e `pendente`. 404 `NAO_ENCONTRADO` para outro escritório ou outra conferência, 409 `ESTADO_INVALIDO` nos demais.
   - Migration `20261129120000_servico_conferencia`: Cliente ganha `pIBSSN`, `pCBSSN`, `cAtivSN` (decisão do dono, 2026-11-29: entradas do Simples ficam no cadastro do cliente). Documento: `tipo` e `emitenteCnpj` nulos para rejeitado, `nomeArquivo` obrigatório, `pendencia` com CHECK. RLS, grants e policies da base não mudaram.
   - `docs/contrato-api.md` atualizado (campos do cliente, `nomeArquivo` e `pendencia`, regra de reprocessar).
-  - Testes: `comparador.spec.ts`, `processador.spec.ts` (unitários) e `conferencia.service.spec.ts` (Postgres real, `RtcFacade` falsa injetada), 155 testes no módulo.
-  - Mutantes: 10 rodados e restaurados (evidência no relatório `app/.superpowers/sdd/2026-11-18-praxis-contab-nucleo-conferencia/task-6-report.md`). Nove quebram teste. Um sobrevive por ser equivalente sob RLS (tirar só o `escritorioId` do `reprocessar`).
-  - Verde: `npm run build`, `npm run lint` e `npm run format:check` verdes; `npm test` 14 suítes, 390 testes, sem saída de console.
+  - Testes: `comparador.spec.ts`, `processador.spec.ts` (unitários) e `conferencia.service.spec.ts` (Postgres real, `RtcFacade` falsa injetada), 171 testes no módulo (inclui `fila.spec.ts`).
+  - Mutantes: 10 do implementador mais cerca de 40 na revisão, todos restaurados (evidência em `task-6-report.md` e `task-6-review.md`, na pasta `.superpowers/sdd/2026-11-18-praxis-contab-nucleo-conferencia/`). Os sobreviventes restantes são equivalentes, com prova no relatório da revisão (filtro `escritorioId` sob RLS FORCE, travas redundantes entre si).
+  - Verde: `npm run build`, `npm run lint`, `npm run format:check` e `tsc --noEmit` verdes; `npm test` 15 suítes, 406 testes, sem saída de console.
   - Não verificado: o cálculo real de NFS-e (o `tpDoc` 91 é presumido, ver riscos); a calculadora em containers (o teste foi com `RtcFacade` falsa).
 - **Tarefa 5 (importador de XML), branch `feat/importador-xml`, não mergeada em `develop`:**
   - `backend/src/conferencia/importador/`: `extrairDocumento(xml: Buffer)` devolve `DocumentoExtraido` ou lança `XmlRejeitadoError` (`motivo`: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO`, `ARQUIVO_GRANDE`). Função pura, sem Nest, sem Prisma, sem log. Porta de entrada: `backend/src/conferencia/index.ts`.
@@ -164,9 +164,9 @@ Armadilhas:
 
 Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 
-1. Revisão da Tarefa 6 pelo revisor sonnet (diff, testes, mutantes, isolamento e concorrência), com correções. Depois, merge `--no-ff` em `develop` e apagar a branch `feat/servico-conferencia`, conforme o fluxo de git.
+1. Conferência final da Tarefa 6 pelo agente principal (revisão sonnet já feita, ver `task-6-review.md`). Depois, merge `--no-ff` em `develop` e apagar a branch `feat/servico-conferencia`, conforme o fluxo de git.
 2. Tarefa 7: controllers e rotas do contrato (`/conferencias`, `/clientes`, reprocessar), com `@ModuloRequerido('conferencia')`. O serviço já está pronto para ser chamado.
-3. Decidir o estado da conferência com documento `pendente` (ver "Desafios"). Hoje segue o brief (`concluida` quando nenhum documento está `processando`), mas o contrato diz `processando` também enquanto houver `pendente`. Uma das duas tem de mudar.
+3. (Resolvido) Estado da conferência: `concluida` quando nenhum documento está `processando`; `pendente` e `falha_temporaria` não bloqueiam (senão a UI consulta para sempre). Contrato ajustado. A Tarefa 7 deve mostrar os pendentes e falhas à parte.
 4. Dependências externas: decisão do dono sobre o regime `2` (seção 9), sobre o `tpDoc` do Simples em 2026 (ver "Desafios") e sobre o banco do Simples Nacional.
 
 ## 8. Desafios e riscos
@@ -176,7 +176,10 @@ Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 - **RLS é a barreira real no banco.** O filtro por `escritorioId` no código é redundante sob FORCE RLS: mutante que tira só ele sobrevive (equivalente). Não remover o filtro mesmo assim (defesa em profundidade).
 - **`tpDoc` da NFS-e = `91`:** presumido (TPDF da calculadora do Simples). Não foi conferido contra a calculadora de regime regular nem contra NFS-e real.
 - **Item sem `cst`, `cClassTrib` ou base** é gravado com `''` e base `0` (colunas NOT NULL). O erro `DADOS_INSUFICIENTES` explica, mas a base `0` pode enganar quem lê o banco direto. Se o dono preferir `NULL`, é uma migration.
-- **Estado da conferência com `pendente`:** ver "O que falta", item 3. Hoje `pendente` não bloqueia `concluida`.
+- **Estado da conferência com `pendente`:** decidido (controlador): `pendente` não bloqueia `concluida`. Contrato e código batem.
+- **Pool de conexões do Prisma:** a fila usa até 3 conexões ao mesmo tempo (uma transação por vez em cada tarefa). Com o tamanho padrão do pool em máquina pequena (cpus*2+1), sobram poucas para as rotas HTTP; subir `connection_limit` na `DATABASE_URL` antes de produção. Em teste, concorrência 4 chegou a travar a suíte (pool esgotado, não verificado como causa).
+- **`Documento` não-rejeitado com `tipo`/`emitenteCnpj` nulos:** a migration só tirou o NOT NULL; nenhum CHECK impede o nulo em documento que não é `rejeitado`. Só o serviço garante. Candidato a CHECK numa migration futura.
+- **Falha de gravação de um arquivo no `criar`** (que não seja chave repetida): o erro propaga no fim, depois de enfileirar o que já foi gravado. Reenviar o lote é seguro: o já gravado vira duplicata e é descartado.
 - **Erro inesperado ao ler o XML na gravação** conta como `XML_INVALIDO` (decisão: não deixar arquivo sem motivo). Erro inesperado no processamento vira `falha_temporaria`. Só nome da classe do erro vai para o log.
 - **Duplicata entre conferências do mesmo escritório:** a mesma chave enviada de novo em outra conferência é descartada em silêncio (exigência do brief). O usuário não vê o aviso; a tela da Tarefa 7 precisa mostrar isso ou aceitar a perda.
 - **Entradas do Simples no cadastro:** `POST /clientes` ainda não existe (Tarefa 7). Até lá, o cadastro só entra por SQL de dono (usado nos testes).
@@ -212,7 +215,6 @@ Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 ## 9. Decisões abertas do dono
 
 Acrescentadas na Tarefa 6:
-- Estado da conferência com `pendente` (concluir ou não). Ver "O que falta", item 3.
 - Base e CST ausentes: manter `0` e `''` ou migrar para `NULL`?
 - `tpDoc` da NFS-e (`91`): confirmar com a calculadora antes da Tarefa 7.
 

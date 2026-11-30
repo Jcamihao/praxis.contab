@@ -167,7 +167,7 @@ Resposta `200`:
 ]
 ```
 
-- `status` da conferência: `processando` enquanto houver documento em `pendente` ou `processando`; depois `concluida`.
+- `status` da conferência: `processando` enquanto houver documento em `processando` (calculadora em andamento); `concluida` quando nenhum documento está `processando`. Documento `pendente` ou `falha_temporaria` NÃO bloqueia a conclusão (senão a tela ficaria consultando para sempre): ele espera uma ação do usuário (cadastrar cliente, reprocessar). Reprocessar um documento devolve a conferência a `processando` até ele terminar.
 
 ### `GET /conferencias/:id`
 
@@ -257,6 +257,6 @@ Resposta `200`:
 1. Regra do estado `simulado` (quando exatamente ocorre).
 2. Colunas do CSV de exportação.
 3. Campos de item além dos listados acima.
-4. Valores de `status` da conferência (`processando`, `concluida`) e a regra que os define.
+4. (Resolvido na Tarefa 6) `status` da conferência: `concluida` quando nenhum documento está `processando`; `pendente` não bloqueia.
 5. Lista final de códigos de erro: `MODULO_NAO_CONTRATADO`, `ESTADO_INVALIDO` e `RATE_LIMIT` são propostos (o primeiro já vale no `ModuloGuard`).
 6. Nomes dos módulos em `modulos`.
