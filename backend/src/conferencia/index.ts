@@ -7,3 +7,7 @@ export type {
   MotivoRejeicao,
 } from './importador/tipos';
 export { XmlRejeitadoError } from './importador/tipos';
+export { ConferenciaModule } from './conferencia.module';
+export { ConferenciaService } from './conferencia.service';
+export { comparar } from './comparador';
+export type { Comparacao, EstadoComparacao } from './comparador';
