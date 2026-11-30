@@ -99,17 +99,35 @@ Cliente é sempre o **emitente** da nota (só notas de saída, cliente = emitent
 Resposta `200`:
 
 ```json
-[{ "id": "cli_01", "cnpj": "12345678000199", "nome": "Padaria Exemplo Ltda" }]
+[
+  {
+    "id": "cli_01",
+    "cnpj": "12345678000199",
+    "nome": "Padaria Exemplo Ltda",
+    "cAtivSN": "1001",
+    "pIBSSN": "0.1000",
+    "pCBSSN": "0.9000"
+  }
+]
 ```
+
+- `cAtivSN`, `pIBSSN` e `pCBSSN` vêm `null` quando não cadastrados. São exigidos só para cliente com CRT 1 (Simples Nacional), no momento do cálculo. Decisão do dono (2026-11-29): ficam no cadastro do cliente.
 
 ### `POST /clientes`
 
 Corpo:
 
 ```json
-{ "cnpj": "12345678000199", "nome": "Padaria Exemplo Ltda" }
+{
+  "cnpj": "12345678000199",
+  "nome": "Padaria Exemplo Ltda",
+  "cAtivSN": "1001",
+  "pIBSSN": "0.1000",
+  "pCBSSN": "0.9000"
+}
 ```
 
+- `cAtivSN` (texto de 1 a 10 caracteres), `pIBSSN` e `pCBSSN` (decimal string) são opcionais no corpo.
 - Resposta `201`: o objeto criado, mesmo formato do item da listagem.
 - `400 VALIDACAO` se CNPJ não tiver 14 dígitos ou for inválido pelo dígito verificador.
 - CNPJ e XML nunca entram em log. Log só traz o id interno.
@@ -169,6 +187,7 @@ Resposta `200`:
       "tipo": "nfe",
       "estado": "calculado",
       "motivo": null,
+      "pendencia": null,
       "itens": [
         {
           "id": "item_01",
@@ -184,7 +203,9 @@ Resposta `200`:
 }
 ```
 
-- `tipo`: `nfe` ou `nfse`.
+- `tipo`: `nfe` ou `nfse`; `null` quando o arquivo foi rejeitado (não foi possível ler o tipo).
+- `nomeArquivo`: nome que o usuário enviou. Não entra em log.
+- `pendencia` do documento: enum, preenchido quando `pendente`; senão `null`. Valores: `CLIENTE_NAO_CADASTRADO` (CNPJ do emitente sem cliente no escritório), `CRT_NAO_SUPORTADO` (CRT diferente de 1 e 3), `NOTA_DE_ENTRADA` (nota de entrada, `tpNF` 0).
 - `aviso` é **fixo** e aparece em toda tela de resultado: `cálculo simulado, apoio ao contador`.
 - `motivo` do documento: enum, preenchido quando `rejeitado`; senão `null`. Valores: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO`, `ARQUIVO_GRANDE`. Em `falha_temporaria` o motivo fica `null`.
 - `mensagem` do item: preenchida quando `erro` (código da calculadora, ex.: `REG-...` ou `VSN-...`); senão `null`.
@@ -193,7 +214,8 @@ Resposta `200`:
 
 ### `POST /conferencias/:id/documentos/:docId/reprocessar`
 
-- Só aceita documento em `rejeitado` ou `falha_temporaria`. Outro estado: `409 ESTADO_INVALIDO`.
+- Só aceita documento em `falha_temporaria` ou `pendente`. Outro estado (inclusive `rejeitado`, que não tem XML guardado, e `calculado`): `409 ESTADO_INVALIDO`.
+- Documento de outra conferência ou de outro escritório: `404 NAO_ENCONTRADO`.
 - Resposta `202 Accepted`, sem corpo. O front consulta `GET /conferencias/:id` para ver o novo estado.
 - Exige CSRF.
 
@@ -209,7 +231,7 @@ Resposta `200`:
 
 | Estado | Significado |
 |--------|-------------|
-| `pendente` | recebido, ainda não enviado à calculadora |
+| `pendente` | não enviado à calculadora: falta cliente, CRT não suportado ou nota de entrada (ver `pendencia`) |
 | `processando` | calculadora em andamento |
 | `calculado` | todos os itens foram processados (podem ter `erro` individual) |
 | `rejeitado` | arquivo fora do escopo ou inválido (`motivo`: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO` ou `ARQUIVO_GRANDE`). Não foi calculado. Não entra na calculadora |
