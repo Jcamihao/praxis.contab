@@ -133,6 +133,7 @@ async function criarEscritorio(): Promise<Fixture> {
         conferenciaId: f.conferenciaId,
         clienteId: f.clienteId,
         tipo: 'NFE',
+        nomeArquivo: 'nota-de-teste.xml',
         chaveAcesso: chave(),
         emitenteCnpj: cnpj(),
         status: 'pendente',
