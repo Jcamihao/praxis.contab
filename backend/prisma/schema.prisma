@@ -61,6 +61,10 @@ model Cliente {
   uf           String     @db.VarChar(2)
   codigoUf     Int
   municipio    Int
+  // Entradas do Simples Nacional (CRT 1): so exigidas no calculo. Decisao do dono, 2026-11-29.
+  pIBSSN       Decimal?   @db.Decimal(9, 4)
+  pCBSSN       Decimal?   @db.Decimal(9, 4)
+  cAtivSN      String?
   escritorio   Escritorio @relation(fields: [escritorioId], references: [id])
 
   @@unique([escritorioId, cnpj])
@@ -87,10 +91,14 @@ model Documento {
   escritorioId  String
   conferenciaId String
   clienteId     String?
-  tipo          String
+  // tipo e emitenteCnpj ficam nulos quando o arquivo e rejeitado (pode nao ter como ler).
+  tipo          String?
+  nomeArquivo   String
   chaveAcesso   String
-  emitenteCnpj  String
+  emitenteCnpj  String?
   status        String
+  // Motivo de o documento nao ter sido calculado ainda (so em 'pendente'): ver CHECK na migration.
+  pendencia     String?
   motivo        String?
   hash          String
   xmlOriginal   String            @db.Text
