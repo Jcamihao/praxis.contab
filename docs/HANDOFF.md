@@ -167,7 +167,9 @@ Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 1. Conferência final da Tarefa 6 pelo agente principal (revisão sonnet já feita, ver `task-6-review.md`). Depois, merge `--no-ff` em `develop` e apagar a branch `feat/servico-conferencia`, conforme o fluxo de git.
 2. Tarefa 7: controllers e rotas do contrato (`/conferencias`, `/clientes`, reprocessar), com `@ModuloRequerido('conferencia')`. O serviço já está pronto para ser chamado.
 3. (Resolvido) Estado da conferência: `concluida` quando nenhum documento está `processando`; `pendente` e `falha_temporaria` não bloqueiam (senão a UI consulta para sempre). Contrato ajustado. A Tarefa 7 deve mostrar os pendentes e falhas à parte.
-4. Dependências externas: decisão do dono sobre o regime `2` (seção 9), sobre o `tpDoc` do Simples em 2026 (ver "Desafios") e sobre o banco do Simples Nacional.
+4. Tarefa 7b (nova): calculadora 1.7.2, commit fixo, base de IBS/CBS da NFS-e, disjuntor (ver `docs/pesquisa-corvo-nfse.md`). Antes da Tarefa 10.
+5. Fase 2, módulo `emissao` (versão própria inspirada no Corvo; decisão do dono em 2026-12-05): só planejada, seção 15 da spec. Falta brainstorming e spec do módulo. Não copiar código do Corvo (AGPL).
+6. Dependências externas: decisão do dono sobre o regime `2` (seção 9), sobre o `tpDoc` do Simples em 2026 (ver "Desafios") e sobre o banco do Simples Nacional.
 
 ## 8. Desafios e riscos
 
@@ -228,6 +230,7 @@ Não decidir sozinho. Perguntar:
 3. Quando exatamente o estado `simulado` do item acontece?
 4. Vigência 2027: aguardar nova versão da calculadora ou aceitar 404 como "sem cálculo"?
 5. Confirmar a Tarefa 0 em `develop` (ver seção 6).
+6. Decisões da Fase 2 (emissão): ver a lista no fim da seção 15 da spec (escopo NFS-e/NF-e, certificado A1, cofre, `open-nfse`, módulo ou produto separado, termo de responsabilidade).
 
 ## 10. Regras do dono e convenções
 

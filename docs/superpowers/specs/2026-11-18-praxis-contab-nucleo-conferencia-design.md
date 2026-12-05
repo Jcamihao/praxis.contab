@@ -24,7 +24,7 @@ O dono quer os três usos (conferência em lote, emissão de NFS-e com DANFSe, s
 
 - Notas de entrada (cliente como destinatário, crédito de IBS/CBS).
 - NFS-e municipal (cada prefeitura tem layout próprio). Só NFS-e padrão nacional.
-- Emissão de nota, integração com emissor nacional, módulo NFS-e e DANFSe.
+- Emissão de nota, integração com emissor nacional, módulo NFS-e e DANFSe. **Decisão do dono em 2026-12-05: isso vira a Fase 2, módulo `emissao` (versão própria inspirada no Corvo). Ver seção 15.**
 - Simulador para PME.
 - Dashboard, gráficos, edição de itens, notificações.
 - Cobrança por módulo (fica na plataforma Praxis); na v1 a contratação é uma flag ligada à mão.
@@ -65,7 +65,7 @@ Direção do dono: todos os apps da Praxis serão modulares; o cliente escolhe n
 Regras da v1:
 
 1. Um módulo é uma pasta NestJS dona dos próprios dados. Módulo não faz join nem lê tabela de outro; fala só por interface pública ou evento.
-2. Módulos da v1: `integracao-rtc` (núcleo, sempre ligado) e `conferencia`. `nfse` entra depois no mesmo molde.
+2. Módulos da v1: `integracao-rtc` (núcleo, sempre ligado) e `conferencia`. O módulo `emissao` (Fase 2, seção 15) entra depois no mesmo molde.
 3. Contratação: tabela `modulo_contratado (escritorio_id, modulo, ativo)` e um guard que barra rota de módulo não contratado. Na v1 a flag é ligada à mão.
 4. A Conferência guarda só ids e snapshot do que vem do núcleo, sem foreign key entre módulos, para o banco poder ser separado depois.
 5. Um teste automático de fronteira quebra o build se um módulo importar o interior de outro.
@@ -179,3 +179,36 @@ Execução com subagentes (regra do dono): dev com haiku, revisão e correção 
 - Formato exato do CSV exportado.
 - Como mapear `tpDoc` e `tpRegimeIBSCBS` do simples-nacional a partir do XML (depende de ler a NT 2026.005).
 - Tratamento do CRT 2 (Simples com excesso de sublimite) no regime-regular ou no simples-nacional.
+- Fase 2 (módulo `emissao`): ver as decisões abertas na seção 15.
+
+## 15. Fase 2: módulo `emissao` (versão própria inspirada no Corvo)
+
+**Decisão do dono (2026-12-05):** o praxis.contab ganha um módulo de emissão de notas fiscais, construído por nós, inspirado no Corvo NFS-e (<https://github.com/corvo-technology/corvo-nfse>). Pesquisa em `docs/pesquisa-corvo-nfse.md`. **Estado: só planejado.** Falta o brainstorming e a spec própria do módulo antes de qualquer plano de tarefas; esta seção fixa a direção e o que já se sabe.
+
+**Regra de licença (decisiva):** o Corvo é AGPL-3.0. Não copiamos código nem texto dele. Reescrevemos a partir de fontes oficiais (manual e XSDs da NFS-e nacional, calculadoras da Receita em MIT) e podemos depender do `open-nfse` (MIT), se a avaliação aprovar.
+
+**Objetivo:** o escritório emite notas em nome dos clientes (primeiro NFS-e padrão nacional para MEI e Simples Nacional), calcula IBS/CBS antes de emitir pelo núcleo `integracao-rtc`, guarda XML e PDF, e a nota emitida alimenta a Conferência automaticamente (fecha o ciclo emitir, conferir).
+
+**Módulo e contratação:** pasta própria `src/emissao`, dona dos próprios dados, `@ModuloRequerido('emissao')`, sem foreign key para outros módulos (regras 1, 4 e 5 da seção 4).
+
+**Blocos previstos (a detalhar na spec do módulo, nada disso está decidido):**
+1. Certificado digital A1 por cliente, cifrado por escritório [SEG, nível máximo: senha e chave nunca em log nem em resposta].
+2. Montagem e assinatura da DPS no layout vigente da nota técnica (NT 009 em transição; troca por data de corte).
+3. Cliente da Sefin, produção restrita primeiro; emissão assíncrona com fila, `Idempotency-Key`, consulta antes de reenviar após timeout, limite de taxa do governo [SEG].
+4. Cálculo pré-emissão com `integracao-rtc` (inclui `nfse/base-calculo`; ver pesquisa).
+5. PDF da NFS-e pelo gerador oficial da Receita (3º repositório, Go), XML guardado, cancelamento por evento.
+6. API e telas (emitir, acompanhar, cancelar, baixar).
+7. Depois: NF-e (55) e NFC-e (65); a produção exige credenciamento por UF e fica atrás de flag.
+8. Integração com a Conferência: nota autorizada vira documento da conferência do cliente.
+
+**Pré-requisitos:** Fase 1 completa (Tarefas 7 a 10) e a Tarefa 7b (calculadora 1.7.2, commit fixo, base de IBS/CBS da NFS-e).
+
+**Riscos:** licença AGPL se alguém copiar código; responsabilidade fiscal de emitir em nome de terceiros; nem todo município está no emissor nacional; layouts mudam por nota técnica; NF-e em produção exige credenciamento; custo e segurança de guardar certificados.
+
+**Decisões abertas do dono (perguntar, não decidir):**
+- A emissão cobre só NFS-e nacional na primeira entrega, ou NF-e junto?
+- Quem fornece o certificado A1: o cliente envia ao escritório? Há procuração eletrônica como alternativa?
+- Como guardar o certificado (cifra por escritório no banco, ou cofre externo)?
+- Depender do `open-nfse` (MIT, instalado por commit do GitHub) ou reescrever só o que precisar?
+- O produto fica no contab como módulo, ou separado como `praxis.nfse`? Regra da empresa: mesmo trabalho e mesmo usuário vira módulo.
+- Hospedagem e contrato jurídico (termo de responsabilidade do escritório).

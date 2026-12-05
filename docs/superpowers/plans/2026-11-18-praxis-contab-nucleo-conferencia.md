@@ -172,6 +172,16 @@ Entradas que a spec implica e nenhuma tarefa óbvia cobriria (cada uma tem teste
 - [ ] **Step 3:** Atualizar `docs/contrato-api.md` se algo mudou, e avisar o front por `SendMessage` se mudou.
 - [ ] **Step 4:** Commit `feat: api de conferência e clientes`.
 
+### Tarefa 7b (nova, 2026-12-05): Calculadora 1.7.2, commit fixo e base da NFS-e [SEG: não; mexe em centavos]
+
+Origem: `docs/pesquisa-corvo-nfse.md`, itens 1 a 5. Rodar depois da Tarefa 7 e antes da Tarefa 10.
+
+- [ ] **Step 1:** Spike: subir a calculadora regime regular 1.7.2/V0073 (Java 25), fixar `RTC_COMMIT` no Dockerfile e parar o build se a tag mudar. Testar também a 1.7.3 contra datas de 2027 e registrar o resultado (não adotar sem decisão do dono).
+- [ ] **Step 2:** Ajustar o `rtc.facade.ts` para `tribCalc.IBSCBS.memoriaCalculo` (formato novo e antigo) e reconferir os testes de arredondamento do comparador.
+- [ ] **Step 3:** NFS-e: calcular a base de IBS/CBS por `POST /calculadora/nfse/base-calculo` antes do regime-geral; teste com os dois casos (com e sem desconto e ISS).
+- [ ] **Step 4:** Disjuntor em torno da calculadora e (se couber) validação de NBS/CST/cClassTrib/cIndOp como novo apontamento.
+- [ ] **Step 5:** Atualizar `docs/contrato-api.md` e `docs/HANDOFF.md`; merge `--no-ff` em `develop`.
+
 ### Tarefa 8: Frontend base, login e clientes (paralela às Tarefas 6 e 7, contra o mock do contrato)
 
 **Files:**
@@ -214,3 +224,7 @@ Entradas que a spec implica e nenhuma tarefa óbvia cobriria (cada uma tem teste
 ## Ordem de execução e modelos
 
 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7; a Tarefa 8 pode correr em paralelo a 6 e 7 (usa o mock do contrato); 9 depois de 7 e 8; 10 por último. Dev `haiku`; revisor e corretor `sonnet` em toda tarefa, obrigatório e com mutantes nas **[SEG]** (2, 3, 6). Se o haiku gerar muito retrabalho num tipo de tarefa, avisar o dono e propor sonnet para esse tipo.
+
+## Fase 2 (planejada, sem tarefas ainda): módulo `emissao`
+
+Decisão do dono em 2026-12-05: versão própria de emissão de notas, inspirada no Corvo. Direção, blocos, riscos e decisões abertas estão na seção 15 da spec. Antes de escrever tarefas: brainstorming e spec própria do módulo. Pré-requisito: Tarefas 7 a 10 e 7b concluídas.
