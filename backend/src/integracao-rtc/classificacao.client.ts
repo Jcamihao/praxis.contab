@@ -1,8 +1,14 @@
 import { RtcContratoError } from './erros';
 import { requisitarJson, type OpcoesCliente } from './http-com-retry';
 
+// Consultas simultâneas à calculadora: um lote grande de itens não pode inundá-la.
+export const MAX_CONSULTAS_SIMULTANEAS = 5;
+
 // Dados abertos de classificação tributária (regime regular). `baseUrl` já traz o contexto /api.
 export class ClassificacaoClient {
+  private ativas = 0;
+  private readonly espera: Array<() => void> = [];
+
   constructor(
     private readonly baseUrl: string,
     private readonly opcoes: OpcoesCliente = {},
@@ -52,7 +58,26 @@ export class ClassificacaoClient {
     return resposta.valido;
   }
 
-  private consultar<T = unknown>(
+  private async consultar<T = unknown>(
+    caminho: string,
+    parametros: Record<string, string>,
+  ): Promise<T> {
+    if (this.ativas >= MAX_CONSULTAS_SIMULTANEAS) {
+      await new Promise<void>((liberar) => this.espera.push(liberar));
+    } else {
+      this.ativas++;
+    }
+    try {
+      return await this.requisitar<T>(caminho, parametros);
+    } finally {
+      // Repassa a vaga ao próximo da fila (ativas não muda) ou libera.
+      const proximo = this.espera.shift();
+      if (proximo) proximo();
+      else this.ativas--;
+    }
+  }
+
+  private requisitar<T>(
     caminho: string,
     parametros: Record<string, string>,
   ): Promise<T> {
