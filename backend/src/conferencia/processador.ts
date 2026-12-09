@@ -1,7 +1,12 @@
 // Regras puras do processamento de um documento: planejar (o que enviar) e consolidar (o que gravar).
 // Sem banco e sem I/O: quem orquestra as transações é o conferencia.service.ts.
 import { Prisma } from '@prisma/client';
-import type { ItemRtc, OperacaoRtc, ResultadoItemRtc } from '../integracao-rtc';
+import type {
+  CodigoAvisoClassificacao,
+  ItemRtc,
+  OperacaoRtc,
+  ResultadoItemRtc,
+} from '../integracao-rtc';
 import { comparar, diferencaDe, ehDecimal } from './comparador';
 import { montarItens, tpDocDe, type DadosSimples } from './mapeador-operacao';
 import type {
@@ -33,7 +38,11 @@ export type ItemPersistido = {
   memoriaCalculo: string | null;
   erroCodigo: string | null;
   erroDescricao: string | null;
+  avisos: CodigoAvisoClassificacao[];
 };
+
+// Avisos de classificação por número de item. Ausente = sem aviso.
+export type AvisosPorItem = Record<number, CodigoAvisoClassificacao[]>;
 
 export type Plano =
   | { tipo: 'pendente'; pendencia: Pendencia }
@@ -72,6 +81,7 @@ function itemVazio(
     memoriaCalculo: null,
     erroCodigo: null,
     erroDescricao: null,
+    avisos: [],
   };
 }
 
@@ -136,9 +146,11 @@ export function consolidarItens(
   enviados: ItemRtc[],
   resultados: ResultadoItemRtc[],
   grupos: Record<number, GrupoNota> | undefined,
+  avisos: AvisosPorItem = {},
 ): ItemPersistido[] {
   return enviados.map((item) => {
-    const base = itemVazio(item);
+    // Aviso não entra na decisão de estado: só vai junto do item.
+    const base = { ...itemVazio(item), avisos: avisos[item.numero] ?? [] };
     const r = resultados.find((x) => x.numero === item.numero);
     if (!r) {
       return {

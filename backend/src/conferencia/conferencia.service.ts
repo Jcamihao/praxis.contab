@@ -9,6 +9,7 @@ import { ErroApi } from '../comum';
 import {
   RtcFacade,
   RtcIndisponivelError,
+  type ItemRtc,
   type OperacaoRtc,
   type ResultadoRtc,
 } from '../integracao-rtc';
@@ -16,7 +17,12 @@ import { TenantPrismaService } from '../prisma';
 import { FilaProcessamento } from './fila';
 import { extrairDocumento } from './importador/importador-xml';
 import { XmlRejeitadoError, type MotivoRejeicao } from './importador/tipos';
-import { consolidarItens, planejar, type ItemPersistido } from './processador';
+import {
+  consolidarItens,
+  planejar,
+  type AvisosPorItem,
+  type ItemPersistido,
+} from './processador';
 
 const LIMITE_ARQUIVOS = 200;
 const TAMANHO_MAXIMO = 5 * 1024 * 1024;
@@ -371,6 +377,11 @@ export class ConferenciaService {
       return;
     }
 
+    // Avisos de classificação vêm depois do cálculo e fora da transação: nunca mudam o estado do item.
+    const avisos = await this.avisosDeClassificacao(
+      plano.enviados,
+      plano.operacao.dhFatoGerador,
+    );
     await this.gravarPlano(
       escritorioId,
       documentoId,
@@ -385,6 +396,7 @@ export class ConferenciaService {
             plano.enviados,
             resultado.itens,
             lido.extraido.gruposNota,
+            avisos,
           ),
         ],
         versao: {
@@ -393,6 +405,33 @@ export class ConferenciaService {
         },
       },
     );
+  }
+
+  // Consulta best-effort: falha de qualquer tipo vira item sem aviso, nunca documento com erro.
+  private async avisosDeClassificacao(
+    itens: ItemRtc[],
+    dhFatoGerador: string,
+  ): Promise<AvisosPorItem> {
+    const avisos: AvisosPorItem = {};
+    const data = dhFatoGerador.slice(0, 10);
+    await Promise.all(
+      itens
+        .filter((i) => i.cClassTrib)
+        .map(async (i) => {
+          try {
+            const achados = await this.rtc.validarClassificacao({
+              cClassTrib: i.cClassTrib,
+              nbs: i.nbs,
+              ncm: i.ncm,
+              data,
+            });
+            if (achados.length > 0) avisos[i.numero] = achados;
+          } catch {
+            // Aviso nunca derruba o documento.
+          }
+        }),
+    );
+    return avisos;
   }
 
   private async calcularComTentativas(

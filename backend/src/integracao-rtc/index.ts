@@ -12,6 +12,8 @@ export {
 export type {
   Calculadora,
   BaseNfse,
+  CodigoAvisoClassificacao,
+  EntradaValidacaoClassificacao,
   ItemRtc,
   OperacaoRtc,
   ResultadoItemRtc,

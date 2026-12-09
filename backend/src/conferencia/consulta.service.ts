@@ -4,6 +4,13 @@ import { ErroApi } from '../comum';
 import { TenantPrismaService } from '../prisma';
 import { toCsv } from './csv';
 
+// Avisos de classificação: informam o contador, não mudam o estado do item.
+const MENSAGEM_AVISO: Record<string, string> = {
+  CLASSIFICACAO_INEXISTENTE: 'cClassTrib não existe na data do fato gerador',
+  NBS_INCOMPATIVEL: 'NBS incompatível com o cClassTrib na data do fato gerador',
+  NCM_INCOMPATIVEL: 'NCM incompatível com o cClassTrib na data do fato gerador',
+};
+
 @Injectable()
 export class ConsultaService {
   constructor(private readonly tenant: TenantPrismaService) {}
@@ -67,6 +74,10 @@ export class ConsultaService {
           estado: i.estado,
           valorInformado: soma(i.vCbsNota, i.vIbsNota),
           valorCalculado: soma(i.vCbsCalculado, i.vIbsCalculado),
+          avisos: i.avisos.map((codigo) => ({
+            codigo,
+            mensagem: MENSAGEM_AVISO[codigo],
+          })),
           vCbsNota: valor(i.vCbsNota),
           vIbsNota: valor(i.vIbsNota),
           vCbsCalculado: valor(i.vCbsCalculado),

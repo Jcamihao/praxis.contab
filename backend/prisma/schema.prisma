@@ -135,6 +135,7 @@ model ConferenciaItem {
   memoriaCalculo String?     @db.Text
   erroCodigo     String?
   erroDescricao  String?
+  avisos         String[]    @default([])
   escritorio     Escritorio  @relation(fields: [escritorioId], references: [id])
   conferencia    Conferencia @relation(fields: [conferenciaId, escritorioId], references: [id, escritorioId])
   documento      Documento   @relation(fields: [documentoId, escritorioId], references: [id, escritorioId])

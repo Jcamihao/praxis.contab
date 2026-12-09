@@ -56,3 +56,15 @@ export interface ResultadoRtc {
   versao: string;
   itens: ResultadoItemRtc[];
 }
+
+// Avisos de classificação: não mudam o estado do item. Só informam o contador.
+export type CodigoAvisoClassificacao =
+  'CLASSIFICACAO_INEXISTENTE' | 'NBS_INCOMPATIVEL' | 'NCM_INCOMPATIVEL';
+
+export interface EntradaValidacaoClassificacao {
+  cClassTrib: string;
+  nbs?: string;
+  ncm?: string;
+  // AAAA-MM-DD: data do fato gerador.
+  data: string;
+}

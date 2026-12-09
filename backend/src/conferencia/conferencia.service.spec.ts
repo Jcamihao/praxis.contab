@@ -10,6 +10,8 @@ import {
   RtcEntradaInvalidaError,
   RtcIndisponivelError,
   RtcFacade,
+  type CodigoAvisoClassificacao,
+  type EntradaValidacaoClassificacao,
   type OperacaoRtc,
   type ResultadoRtc,
 } from '../integracao-rtc';
@@ -42,6 +44,18 @@ class RtcFalsa {
   emVoo = 0;
   pico = 0;
   comportamento: Comportamento = async (op) => padrao(op);
+  // Avisos de classificação: padrão sem aviso. Qualquer rejeição aqui não pode derrubar o documento.
+  avisos: (
+    entrada: EntradaValidacaoClassificacao,
+  ) => Promise<CodigoAvisoClassificacao[]> = () => Promise.resolve([]);
+  validacoes: EntradaValidacaoClassificacao[] = [];
+
+  validarClassificacao(
+    entrada: EntradaValidacaoClassificacao,
+  ): Promise<CodigoAvisoClassificacao[]> {
+    this.validacoes.push(entrada);
+    return this.avisos(entrada);
+  }
 
   calcular(op: OperacaoRtc): Promise<ResultadoRtc> {
     this.chamadas.push(op);
@@ -1202,5 +1216,57 @@ describe('revisão: falhas, encoding e fechamento da conferência', () => {
     expect(erro.getStatus()).toBe(409);
     expect(erro.getResponse()).toMatchObject({ codigo: 'ESTADO_INVALIDO' });
     expect(rtc.chamadas).toHaveLength(1);
+  });
+});
+
+describe('avisos de classificação (só aviso, nunca muda o estado)', () => {
+  afterEach(() => {
+    rtc.avisos = () => Promise.resolve([]);
+    rtc.validacoes = [];
+    rtc.comportamento = async (op) => padrao(op);
+  });
+
+  const xmlItem = (cnpj: number) =>
+    nfe({
+      chave: chaveDe(proximo()),
+      cnpj: cnpjDe(cnpj),
+      itens: [
+        {
+          numero: 1,
+          cst: '200',
+          cClassTrib: '200003',
+          vBC: '100.00',
+          vIBS: '0.10',
+          vCBS: '8.80',
+        },
+      ],
+    });
+
+  it('aviso vai para o item e o estado continua ok', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(31), crt: 3 }]);
+    rtc.avisos = () => Promise.resolve(['NCM_INCOMPATIVEL']);
+    const { id } = await service.criar(esc, [
+      { nome: 'a.xml', conteudo: xmlItem(31) },
+    ]);
+    await service.aguardarFila();
+    const [doc] = await lerDocs(esc, id);
+    expect(doc.status).toBe('calculado');
+    expect(doc.itens[0]).toMatchObject({
+      estado: 'ok',
+      avisos: ['NCM_INCOMPATIVEL'],
+    });
+    expect(rtc.validacoes[0]).toMatchObject({ cClassTrib: '200003' });
+  });
+
+  it('falha na validação não derruba o documento nem o item', async () => {
+    const esc = await criarEscritorio([{ cnpj: cnpjDe(32), crt: 3 }]);
+    rtc.avisos = () => Promise.reject(new Error('rede'));
+    const { id } = await service.criar(esc, [
+      { nome: 'a.xml', conteudo: xmlItem(32) },
+    ]);
+    await service.aguardarFila();
+    const [doc] = await lerDocs(esc, id);
+    expect(doc.status).toBe('calculado');
+    expect(doc.itens[0]).toMatchObject({ estado: 'ok', avisos: [] });
   });
 });
