@@ -1,6 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { readdirSync, statSync } from 'fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'fs';
 import { createConnection } from 'net';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -19,7 +19,20 @@ import {
   ORIGEM,
 } from '../../test/apoio/escritorio';
 
+jest.mock('os', () => ({
+  ...jest.requireActual<typeof import('os')>('os'),
+  tmpdir: jest.fn(),
+}));
+
 jest.setTimeout(30000);
+// Diretório temporário próprio: outras suítes em paralelo também gravam em /tmp.
+const tmpPrivado = mkdtempSync(
+  join(
+    jest.requireActual<typeof import('os')>('os').tmpdir(),
+    'praxis-contab-teste-',
+  ),
+);
+
 const temporarios = () =>
   readdirSync(tmpdir()).filter((n) => /^praxis-contab-[0-9a-f-]{36}$/.test(n));
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -32,6 +45,7 @@ describe('limpeza dos arquivos temporários do upload', () => {
   });
   const ids: string[] = [];
   beforeAll(async () => {
+    jest.mocked(tmpdir).mockReturnValue(tmpPrivado);
     const modulo = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -54,6 +68,7 @@ describe('limpeza dos arquivos temporários do upload', () => {
     await apagarEscritorios();
     await desconectarOwner();
     await app.close();
+    rmSync(tmpPrivado, { recursive: true, force: true });
   });
 
   it('remove os temporários no sucesso (nome malicioso não vira caminho)', async () => {
