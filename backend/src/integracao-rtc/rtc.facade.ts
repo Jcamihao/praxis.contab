@@ -65,7 +65,11 @@ export class RtcFacade {
     this.regime = new RegimeRegularClient(regimeUrl, opcoesRegime);
     this.simples = new SimplesNacionalClient(simplesUrl, opcoesSimples);
     this.aliquotas = new AliquotasService(regimeUrl, opcoesRegime);
-    this.classificacao = new ClassificacaoClient(regimeUrl, opcoesRegime);
+    // Disjuntor próprio: a validação é só aviso e não pode bloquear o cálculo.
+    this.classificacao = new ClassificacaoClient(regimeUrl, {
+      ...opcoes,
+      disjuntor: new DisjuntorRtc('REGIME_REGULAR', opcoes.agora),
+    });
     this.agora = opcoes.agora ?? Date.now;
     this.cacheClassificacao = new CacheClassificacao(
       VALIDADE_CLASSIFICACAO_MS,
