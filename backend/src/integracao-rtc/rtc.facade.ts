@@ -1,4 +1,7 @@
+import { Logger } from '@nestjs/common';
 import { AliquotasService, type AliquotasNominais } from './aliquotas.service';
+import { CacheClassificacao, VALIDADE_CLASSIFICACAO_MS } from './cache';
+import { ClassificacaoClient } from './classificacao.client';
 import { DisjuntorRtc } from './disjuntor';
 import { RtcContratoError, RtcEntradaInvalidaError } from './erros';
 import type { OpcoesCliente } from './http-com-retry';
@@ -13,6 +16,8 @@ import {
   type RespostaSimples,
 } from './simples-nacional.client';
 import type {
+  CodigoAvisoClassificacao,
+  EntradaValidacaoClassificacao,
   ItemRtc,
   OperacaoRtc,
   ResultadoItemRtc,
@@ -32,6 +37,7 @@ const ESTADOS_CALCULADOS = new Set(['CALCULADO', 'CALCULO_SIMULADO']);
 const DESCRICAO_NAO_CALCULADO =
   'Item não calculado: cAtivSN ausente, desconhecido ou inadmissível para o tpDoc';
 const CODIGO_ESTADO_INESPERADO = 'ESTADO_INESPERADO';
+const logger = new Logger('IntegracaoRtc');
 
 type BuscarDescricao = (codigo: string) => Promise<string | undefined>;
 
@@ -41,6 +47,9 @@ export class RtcFacade {
   private readonly regime: RegimeRegularClient;
   private readonly simples: SimplesNacionalClient;
   private readonly aliquotas: AliquotasService;
+  private readonly classificacao: ClassificacaoClient;
+  private readonly cacheClassificacao: CacheClassificacao;
+  private readonly agora: () => number;
 
   constructor(config: ConfigRtc, opcoes: OpcoesCliente = {}) {
     const regimeUrl = config.regimeRegularUrl.replace(/\/$/, '');
@@ -56,6 +65,72 @@ export class RtcFacade {
     this.regime = new RegimeRegularClient(regimeUrl, opcoesRegime);
     this.simples = new SimplesNacionalClient(simplesUrl, opcoesSimples);
     this.aliquotas = new AliquotasService(regimeUrl, opcoesRegime);
+    this.classificacao = new ClassificacaoClient(regimeUrl, opcoesRegime);
+    this.agora = opcoes.agora ?? Date.now;
+    this.cacheClassificacao = new CacheClassificacao(
+      VALIDADE_CLASSIFICACAO_MS,
+      this.agora,
+    );
+  }
+
+  // Aviso, nunca erro: qualquer falha na consulta (rede, 5xx, disjuntor, contrato) devolve
+  // menos avisos e não muda o item. Só o nome da classe do erro vai para o log.
+  async validarClassificacao(
+    entrada: EntradaValidacaoClassificacao,
+  ): Promise<CodigoAvisoClassificacao[]> {
+    try {
+      const { cClassTrib, nbs, ncm, data } = entrada;
+      if (!cClassTrib || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return [];
+      const versao = await this.regime.versao();
+
+      const existe = await this.consultaClassificacao(
+        versao,
+        `class|${cClassTrib}|${data}`,
+        () => this.classificacao.classTribExiste(cClassTrib, data),
+      );
+      if (existe === undefined) return [];
+      if (!existe) return ['CLASSIFICACAO_INEXISTENTE'];
+
+      const avisos: CodigoAvisoClassificacao[] = [];
+      if (nbs) {
+        const ok = await this.consultaClassificacao(
+          versao,
+          `nbs|${cClassTrib}|${nbs}|${data}`,
+          () => this.classificacao.nbsValido(cClassTrib, nbs, data),
+        );
+        if (ok === false) avisos.push('NBS_INCOMPATIVEL');
+      }
+      if (ncm) {
+        const ok = await this.consultaClassificacao(
+          versao,
+          `ncm|${cClassTrib}|${ncm}|${data}`,
+          () => this.classificacao.ncmValido(cClassTrib, ncm, data),
+        );
+        if (ok === false) avisos.push('NCM_INCOMPATIVEL');
+      }
+      return avisos;
+    } catch (erro) {
+      logger.warn(`validação de classificação ignorada: ${nomeDoErro(erro)}`);
+      return [];
+    }
+  }
+
+  // Cache só para resposta válida (true/false). Falha devolve undefined e não é guardada.
+  private async consultaClassificacao(
+    versao: string,
+    chave: string,
+    consultar: () => Promise<boolean>,
+  ): Promise<boolean | undefined> {
+    const emCache = this.cacheClassificacao.ler(chave, versao);
+    if (emCache !== undefined) return emCache;
+    try {
+      const valido = await consultar();
+      this.cacheClassificacao.gravar(chave, versao, valido);
+      return valido;
+    } catch (erro) {
+      logger.warn(`consulta de classificação falhou: ${nomeDoErro(erro)}`);
+      return undefined;
+    }
   }
 
   calcular(op: OperacaoRtc): Promise<ResultadoRtc> {
@@ -276,6 +351,11 @@ function dataDo(dhFatoGerador: unknown): string {
     !Number.isNaN(instante) &&
     new Date(instante).toISOString().startsWith(data);
   return exigir(valida, 'dhFatoGerador') && data;
+}
+
+function nomeDoErro(erro: unknown): string {
+  const nome = (erro as { name?: unknown } | null)?.name;
+  return typeof nome === 'string' ? nome : 'desconhecido';
 }
 
 function exigir(condicao: boolean, campo: string): true {
