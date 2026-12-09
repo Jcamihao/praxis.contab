@@ -229,4 +229,4 @@ Origem: `docs/pesquisa-corvo-nfse.md`, itens 1 a 5. Rodar depois da Tarefa 7 e a
 
 Prioridade atual (2026-12-08): adiar as Tarefas 8, 9 e 10 e iniciar o desenho da Fase 2 enquanto as telas são planejadas. A implementação continua sujeita às decisões do dono e às dependências técnicas.
 
-Decisão do dono em 2026-12-05: versão própria de emissão de notas, inspirada no Corvo. Direção, blocos, riscos e decisões abertas estão na seção 15 da spec. Antes de escrever tarefas: brainstorming e spec própria do módulo. Pré-requisito: Tarefas 7 a 10 e 7b concluídas.
+Decisão do dono em 2026-12-05: versão própria de emissão de notas, inspirada no Corvo. Direção, blocos, riscos e decisões abertas estão na seção 15 da spec. Spec própria aprovada em 2026-12-09: `docs/superpowers/specs/2026-12-09-praxis-contab-emissao-design.md`; plano de tarefas: `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`. As Tarefas 7 e 7b estão concluídas; as telas (8 a 10) seguem adiadas.
