@@ -312,3 +312,54 @@ describe('consolidarItens', () => {
     expect(itens[0]).toMatchObject({ estado: 'ok', vCbsCalculado: null });
   });
 });
+
+describe('consolidarItens: avisos de classificação', () => {
+  const enviado = {
+    numero: 1,
+    cst: '200',
+    cClassTrib: '200003',
+    baseCalculo: '100.00',
+  };
+
+  it('aviso vai junto do item e não muda o estado', () => {
+    const [item] = consolidarItens(
+      [enviado],
+      [{ numero: 1, estado: 'SIMULADO', vCbs: '8.80', vIbs: '0.10' }],
+      undefined,
+      { 1: ['NCM_INCOMPATIVEL'] },
+    );
+    expect(item).toMatchObject({
+      estado: 'simulado',
+      avisos: ['NCM_INCOMPATIVEL'],
+    });
+  });
+
+  it('aviso sobrevive a item com erro da calculadora, sem virar outro estado', () => {
+    const [item] = consolidarItens(
+      [enviado],
+      [
+        {
+          numero: 1,
+          estado: 'ERRO',
+          erro: { codigo: 'REG-1', descricao: 'x' },
+        },
+      ],
+      undefined,
+      { 1: ['CLASSIFICACAO_INEXISTENTE'] },
+    );
+    expect(item).toMatchObject({
+      estado: 'erro',
+      erroCodigo: 'REG-1',
+      avisos: ['CLASSIFICACAO_INEXISTENTE'],
+    });
+  });
+
+  it('sem aviso, o item sai com lista vazia', () => {
+    const [item] = consolidarItens(
+      [enviado],
+      [{ numero: 1, estado: 'SIMULADO', vCbs: '8.80', vIbs: '0.10' }],
+      undefined,
+    );
+    expect(item.avisos).toEqual([]);
+  });
+});

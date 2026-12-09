@@ -204,7 +204,8 @@ Resposta `200`:
           "estado": "divergente",
           "valorInformado": "150.00",
           "valorCalculado": "148.20",
-          "mensagem": null
+          "mensagem": null,
+          "avisos": []
         }
       ]
     }
@@ -219,6 +220,24 @@ Resposta `200`:
 - `motivo` do documento: enum, preenchido quando `rejeitado`; senão `null`. Valores: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO`, `ARQUIVO_GRANDE`. Em `falha_temporaria` o motivo fica `null`.
 - `mensagem` do item: preenchida quando `erro` (código da calculadora, ex.: `REG-...` ou `VSN-...`); senão `null`. NFS-e sem os valores da base no XML recebe `DADOS_INSUFICIENTES`.
 - `valorCalculado` é `null` quando o item não chegou a ser calculado.
+- `avisos` do item: lista de objetos `{ "codigo", "mensagem" }`, vazia quando não há aviso. Aviso de classificação (ver abaixo) **não muda** `estado`, `totais` nem o CSV. Item sem aviso sai com `[]`.
+
+### Avisos de classificação
+
+Validação da classificação do item (`cClassTrib`, NBS e NCM) contra a calculadora na data do fato gerador. Só aviso: o contador decide.
+
+| codigo | Quando | mensagem |
+|--------|--------|----------|
+| `CLASSIFICACAO_INEXISTENTE` | `cClassTrib` não existe na data do fato gerador | cClassTrib não existe na data do fato gerador |
+| `NBS_INCOMPATIVEL` | calculadora responde `valido: false` para o NBS com o cClassTrib | NBS incompatível com o cClassTrib na data do fato gerador |
+| `NCM_INCOMPATIVEL` | calculadora responde `valido: false` para o NCM com o cClassTrib | NCM incompatível com o cClassTrib na data do fato gerador |
+
+- Se `CLASSIFICACAO_INEXISTENTE`, NBS e NCM não são consultados.
+- Item sem `cClassTrib` e item `DADOS_INSUFICIENTES` não são consultados.
+- Falha da consulta (timeout, 5xx, calculadora fora do ar, resposta inesperada) **não gera aviso** e não altera o item nem o documento. Não há erro visível para o usuário.
+- Resultado da consulta fica em cache por 6 h; o cache é zerado quando a versão da calculadora muda.
+- A validação roda depois do cálculo do documento e não bloqueia o `calculado`.
+- NBS: o sinal é fraco (a calculadora aceita alguns NBS inexistentes). Por isso só `valido: false` vira aviso.
 - `404 NAO_ENCONTRADO` para id de outro escritório.
 
 ### `POST /conferencias/:id/documentos/:docId/reprocessar`
