@@ -97,20 +97,16 @@ export function planejar(
           pCBSSN: cliente.pCBSSN,
         }
       : undefined;
-  // O mapeamento das deduções de IBS/CBS da NFS-e ainda não foi confirmado.
-  // Não calcular com parcelas presumidas como zero.
+  // NFS-e sem os valores da base (vServ) não tem como calcular a base de IBS/CBS.
   const { enviaveis, recusados } =
-    doc.tipo === 'NFSE'
+    doc.tipo === 'NFSE' && !doc.baseNfse
       ? { enviaveis: [], recusados: doc.itens }
       : montarItens(doc.itens, crt, simples);
   const semEnvio = recusados.map((item) => ({
     ...itemVazio(item),
     estado: 'erro' as const,
     erroCodigo: DADOS_INSUFICIENTES,
-    erroDescricao:
-      doc.tipo === 'NFSE'
-        ? 'Cálculo de NFS-e aguarda validação das deduções da base de IBS/CBS'
-        : 'Dados insuficientes para o cálculo deste item',
+    erroDescricao: 'Dados insuficientes para o cálculo deste item',
   }));
 
   if (enviaveis.length === 0) {

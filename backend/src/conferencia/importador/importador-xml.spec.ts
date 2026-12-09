@@ -196,6 +196,20 @@ describe('extrairDocumento: NFS-e padrão nacional (nfse/nota.xsd)', () => {
     });
   });
 
+  it('nota oficial da Receita: lê os campos da base do IBS/CBS nos caminhos do XSD', () => {
+    const doc = extrairDocumento(lerBytes('nfse-oficial-receita.xml'));
+
+    expect(doc.baseNfse).toEqual({
+      valorServico: '1000.00',
+      descontoIncondicional: undefined,
+      vCalcReeRepRes: '0.00',
+      iss: '50.00',
+      pis: undefined,
+      cofins: undefined,
+    });
+    expect(doc.itens[0].baseCalculo).toBe('950.00');
+  });
+
   it('sem IBSCBS no nível da nota: base cai no valor do serviço (vServ) com origem vProd', () => {
     const xml = lerTexto('nfse-nacional.xml').replace(
       /\s*<IBSCBS>\s*<cLocalidadeIncid>[\s\S]*?<\/IBSCBS>/,

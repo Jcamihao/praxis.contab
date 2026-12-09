@@ -217,7 +217,7 @@ Resposta `200`:
 - `pendencia` do documento: enum, preenchido quando `pendente`; senão `null`. Valores: `CLIENTE_NAO_CADASTRADO` (CNPJ do emitente sem cliente no escritório), `CRT_NAO_SUPORTADO` (CRT diferente de 1 e 3), `NOTA_DE_ENTRADA` (nota de entrada, `tpNF` 0).
 - `aviso` é **fixo** e aparece em toda tela de resultado: `cálculo simulado, apoio ao contador`.
 - `motivo` do documento: enum, preenchido quando `rejeitado`; senão `null`. Valores: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO`, `ARQUIVO_GRANDE`. Em `falha_temporaria` o motivo fica `null`.
-- `mensagem` do item: preenchida quando `erro` (código da calculadora, ex.: `REG-...` ou `VSN-...`); senão `null`. No estado atual de revisão, NFS-e recebe `DADOS_INSUFICIENTES` até validar as deduções da base de IBS/CBS; esta mudança aguarda aprovação.
+- `mensagem` do item: preenchida quando `erro` (código da calculadora, ex.: `REG-...` ou `VSN-...`); senão `null`. NFS-e sem os valores da base no XML recebe `DADOS_INSUFICIENTES`.
 - `valorCalculado` é `null` quando o item não chegou a ser calculado.
 - `404 NAO_ENCONTRADO` para id de outro escritório.
 
