@@ -2,6 +2,7 @@
 // (processar, em segundo plano). Todo acesso a dado de escritório passa por comEscritorio.
 // Nunca logar XML, CNPJ ou nome de arquivo: só ids e o nome da classe do erro.
 import { createHash } from 'crypto';
+import { readFile } from 'fs/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { ErroApi } from '../comum';
@@ -25,7 +26,12 @@ const TENTATIVAS_CALCULO = 2;
 export const OPCOES_CONFERENCIA = 'OPCOES_CONFERENCIA';
 export type OpcoesConferencia = { esperaRetryMs: number };
 
-type Arquivo = { nome: string; conteudo: Buffer };
+type Arquivo = {
+  nome: string;
+  conteudo?: Buffer;
+  caminho?: string;
+  hash?: string;
+};
 type Tx = Prisma.TransactionClient;
 
 const sha256 = (conteudo: Buffer): string =>
@@ -96,10 +102,11 @@ export class ConferenciaService {
     let falhaInesperada: unknown;
     for (const arquivo of arquivos) {
       try {
+        const conteudo = arquivo.conteudo ?? (await readFile(arquivo.caminho!));
         const documentoId = await this.gravarArquivo(
           escritorioId,
           conferencia.id,
-          arquivo,
+          { ...arquivo, conteudo },
         );
         if (documentoId) aCalcular.push(documentoId);
       } catch (erro) {
@@ -184,7 +191,7 @@ export class ConferenciaService {
   private async gravarArquivo(
     escritorioId: string,
     conferenciaId: string,
-    { nome, conteudo }: Arquivo,
+    { nome, conteudo, hash }: Arquivo & { conteudo: Buffer },
   ): Promise<string | undefined> {
     let dados: Prisma.DocumentoUncheckedCreateInput;
     try {
@@ -198,6 +205,7 @@ export class ConferenciaService {
         nome,
         conteudo,
         motivo,
+        hash,
       );
     }
 
@@ -253,8 +261,9 @@ export class ConferenciaService {
     nome: string,
     conteudo: Buffer,
     motivo: MotivoRejeicao,
+    hashOriginal?: string,
   ): Prisma.DocumentoUncheckedCreateInput {
-    const hash = sha256(conteudo);
+    const hash = hashOriginal ?? sha256(conteudo);
     return {
       escritorioId,
       conferenciaId,

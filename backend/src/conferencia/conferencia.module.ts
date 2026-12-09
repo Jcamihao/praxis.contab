@@ -1,11 +1,20 @@
 import { Module } from '@nestjs/common';
 import { validarEnv } from '../env';
+import { ModulosModule } from '../modulos';
+import { ClientesController } from './clientes.controller';
+import { ConferenciaController } from './conferencia.controller';
+import { ClientesService } from './clientes.service';
+import { ConsultaService } from './consulta.service';
 import { RtcFacade } from '../integracao-rtc';
 import { ConferenciaService, OPCOES_CONFERENCIA } from './conferencia.service';
 
 // A RtcFacade é montada com as URLs validadas do ambiente (só nomes de variável em erro).
 @Module({
+  imports: [ModulosModule],
+  controllers: [ClientesController, ConferenciaController],
   providers: [
+    ClientesService,
+    ConsultaService,
     ConferenciaService,
     {
       provide: RtcFacade,
