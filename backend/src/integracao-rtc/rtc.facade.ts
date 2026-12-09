@@ -80,7 +80,12 @@ export class RtcFacade {
   ): Promise<CodigoAvisoClassificacao[]> {
     try {
       const { cClassTrib, nbs, ncm, data } = entrada;
-      if (!cClassTrib || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return [];
+      // Entrada vem do XML (não confiável): fora do formato, não consulta.
+      if (
+        !/^\d{6}$/.test(cClassTrib ?? '') ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(data)
+      )
+        return [];
       const versao = await this.regime.versao();
 
       const existe = await this.consultaClassificacao(
@@ -92,7 +97,7 @@ export class RtcFacade {
       if (!existe) return ['CLASSIFICACAO_INEXISTENTE'];
 
       const avisos: CodigoAvisoClassificacao[] = [];
-      if (nbs) {
+      if (nbs && /^\d{9}$/.test(nbs)) {
         const ok = await this.consultaClassificacao(
           versao,
           `nbs|${cClassTrib}|${nbs}|${data}`,
@@ -100,7 +105,7 @@ export class RtcFacade {
         );
         if (ok === false) avisos.push('NBS_INCOMPATIVEL');
       }
-      if (ncm) {
+      if (ncm && /^(\d{2}|\d{8})$/.test(ncm)) {
         const ok = await this.consultaClassificacao(
           versao,
           `ncm|${cClassTrib}|${ncm}|${data}`,

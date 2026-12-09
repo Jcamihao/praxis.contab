@@ -130,6 +130,30 @@ describe('RtcFacade.validarClassificacao', () => {
     expect(regime.requisicoes).toHaveLength(0);
   });
 
+  it('formato inválido de cClassTrib, NBS ou NCM não vai para a calculadora', async () => {
+    await expect(
+      facade.validarClassificacao({ ...entrada, cClassTrib: '2000/../1' }),
+    ).resolves.toEqual([]);
+    expect(regime.requisicoes).toHaveLength(0);
+    await expect(
+      facade.validarClassificacao({ ...entrada, nbs: '1&x=2', ncm: 'abc' }),
+    ).resolves.toEqual([]);
+    expect(consultas(NBS)).toBe(0);
+    expect(consultas(NCM)).toBe(0);
+  });
+
+  it('404 repetido (classe inexistente) não abre o disjuntor', async () => {
+    respostas[CLASS_TRIB] = { status: 404 };
+    for (let i = 0; i < 6; i++) {
+      await facade.validarClassificacao({
+        ...entrada,
+        data: `2027-03-${10 + i}`,
+      });
+    }
+    // Disjuntor aberto bloquearia as consultas seguintes: as 6 chegam à calculadora.
+    expect(consultas(CLASS_TRIB)).toBe(6);
+  });
+
   it('cache: segunda chamada igual não bate na calculadora', async () => {
     await facade.validarClassificacao(entrada);
     await facade.validarClassificacao(entrada);
