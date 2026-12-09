@@ -104,6 +104,10 @@ Resposta `200`:
     "id": "cli_01",
     "cnpj": "12345678000199",
     "nome": "Padaria Exemplo Ltda",
+    "crt": 1,
+    "uf": "SP",
+    "codigoUf": 35,
+    "municipio": 3550308,
     "cAtivSN": "1001",
     "pIBSSN": "0.1000",
     "pCBSSN": "0.9000"
@@ -121,12 +125,17 @@ Corpo:
 {
   "cnpj": "12345678000199",
   "nome": "Padaria Exemplo Ltda",
+    "crt": 1,
+    "uf": "SP",
+    "codigoUf": 35,
+    "municipio": 3550308,
   "cAtivSN": "1001",
   "pIBSSN": "0.1000",
   "pCBSSN": "0.9000"
 }
 ```
 
+- `crt` (1, 2 ou 3), `uf` (sigla com duas letras), `codigoUf` e `municipio` (códigos IBGE) são obrigatórios.
 - `cAtivSN` (texto de 1 a 10 caracteres), `pIBSSN` e `pCBSSN` (decimal string) são opcionais no corpo.
 - Resposta `201`: o objeto criado, mesmo formato do item da listagem.
 - `400 VALIDACAO` se CNPJ não tiver 14 dígitos ou for inválido pelo dígito verificador.
@@ -208,7 +217,7 @@ Resposta `200`:
 - `pendencia` do documento: enum, preenchido quando `pendente`; senão `null`. Valores: `CLIENTE_NAO_CADASTRADO` (CNPJ do emitente sem cliente no escritório), `CRT_NAO_SUPORTADO` (CRT diferente de 1 e 3), `NOTA_DE_ENTRADA` (nota de entrada, `tpNF` 0).
 - `aviso` é **fixo** e aparece em toda tela de resultado: `cálculo simulado, apoio ao contador`.
 - `motivo` do documento: enum, preenchido quando `rejeitado`; senão `null`. Valores: `XML_INVALIDO`, `TIPO_NAO_SUPORTADO`, `ARQUIVO_GRANDE`. Em `falha_temporaria` o motivo fica `null`.
-- `mensagem` do item: preenchida quando `erro` (código da calculadora, ex.: `REG-...` ou `VSN-...`); senão `null`.
+- `mensagem` do item: preenchida quando `erro` (código da calculadora, ex.: `REG-...` ou `VSN-...`); senão `null`. No estado atual de revisão, NFS-e recebe `DADOS_INSUFICIENTES` até validar as deduções da base de IBS/CBS; esta mudança aguarda aprovação.
 - `valorCalculado` é `null` quando o item não chegou a ser calculado.
 - `404 NAO_ENCONTRADO` para id de outro escritório.
 
@@ -222,7 +231,7 @@ Resposta `200`:
 ### `GET /conferencias/:id/export.csv`
 
 - `200` com `Content-Type: text/csv; charset=utf-8` e `Content-Disposition: attachment`.
-- Uma linha por item. Colunas e ordem serão definidas na tarefa de exportação.
+- Uma linha por item: `documento;item;ncm_nbs;cst;cclasstrib;base;vcbs_nota;vcbs_calculado;vibs_nota;vibs_calculado;estado;erro`. UTF-8 com BOM, valores decimais com vírgula.
 - `404 NAO_ENCONTRADO` para conferência de outro escritório.
 
 ## Estados

@@ -206,9 +206,9 @@ Execução com subagentes (regra do dono): dev com haiku, revisão e correção 
 **Riscos:** licença AGPL se alguém copiar código; responsabilidade fiscal de emitir em nome de terceiros; nem todo município está no emissor nacional; layouts mudam por nota técnica; NF-e em produção exige credenciamento; custo e segurança de guardar certificados.
 
 **Decisões abertas do dono (perguntar, não decidir):**
-- A emissão cobre só NFS-e nacional na primeira entrega, ou NF-e junto?
-- Quem fornece o certificado A1: o cliente envia ao escritório? Há procuração eletrônica como alternativa?
-- Como guardar o certificado (cifra por escritório no banco, ou cofre externo)?
+- **Decidido em 2026-12-08:** primeira entrega somente NFS-e padrão nacional para MEI e Simples Nacional; NF-e fica para depois.
+- **Decidido em 2026-12-08:** no fluxo inicial, o cliente fornece o certificado digital A1 ao escritório. Procuração eletrônica não foi definida para a primeira entrega.
+- **Decidido em 2026-12-08:** guardar o certificado A1 criptografado no banco, com chave de criptografia fora do banco; detalhes de gestão de chaves serão definidos na spec de segurança.
 - Depender do `open-nfse` (MIT, instalado por commit do GitHub) ou reescrever só o que precisar?
 - O produto fica no contab como módulo, ou separado como `praxis.nfse`? Regra da empresa: mesmo trabalho e mesmo usuário vira módulo.
 - Hospedagem e contrato jurídico (termo de responsabilidade do escritório).
