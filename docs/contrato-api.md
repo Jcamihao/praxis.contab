@@ -125,10 +125,10 @@ Corpo:
 {
   "cnpj": "12345678000199",
   "nome": "Padaria Exemplo Ltda",
-    "crt": 1,
-    "uf": "SP",
-    "codigoUf": 35,
-    "municipio": 3550308,
+  "crt": 1,
+  "uf": "SP",
+  "codigoUf": 35,
+  "municipio": 3550308,
   "cAtivSN": "1001",
   "pIBSSN": "0.1000",
   "pCBSSN": "0.9000"
