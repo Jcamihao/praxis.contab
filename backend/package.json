@@ -1,6 +1,9 @@
 {
   "name": "praxis-contab-backend",
   "version": "0.0.1",
+  "engines": {
+    "node": ">=22.23.0 <23"
+  },
   "description": "Backend do praxis.contab (conferencia de notas com calculadoras RTC)",
   "private": true,
   "license": "UNLICENSED",
