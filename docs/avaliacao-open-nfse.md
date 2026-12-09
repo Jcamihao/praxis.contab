@@ -37,3 +37,15 @@ Código inspecionado: o provider padrão mantém senha/PFX na closure e guarda o
 No backend, `fast-xml-parser` foi atualizado para 5.12.1 e `effect` para 3.22.6 por override específico de `@prisma/config`; também foi atualizada a transitiva `cross-spawn` de desenvolvimento. Prisma e cliente continuam 6.19.3. O override altera versão fixada pelo fornecedor do Prisma e pode ter incompatibilidades não cobertas; reavaliar após atualização oficial. Prisma generate e migrate deploy foram verificados; build, lint, formatação e 415 testes passaram com Node 22 e PostgreSQL.
 
 Após as mudanças, `npm audit --omit=dev` reporta três pacotes com severidade alta na mesma cadeia `prisma` → `@prisma/config` → `deepmerge-ts`; o npm recomenda migração principal para Prisma 7, ainda não avaliada. O audit completo também reporta 20 pacotes moderados de desenvolvimento, nenhum crítico. O impacto explorável de cada alerta não foi confirmado. Os alertas do protótipo open-nfse permanecem e não são corrigidos por esta mudança.
+
+## Ensaio Prisma 7 (2026-12-08)
+
+Foi criada cópia isolada em `/tmp/praxis-prisma7-spike`, preservando o backend original. No Node 22, Prisma e cliente 7.10.1 compilaram com datasource movido para `prisma.config.ts` e adaptador `@prisma/adapter-pg`; lint, build e 145 testes unitários passaram. Sem override, audit de produção ainda reportou três pacotes altos na cadeia de `effect` 3.20.0; com override para 3.22.6, não reportou alertas de produção. Portanto atualizar Prisma por si só não elimina todos os alertas e o override mantém risco de compatibilidade.
+
+Não foram testados migrations, autenticação, conexões, pool, RLS ou a suíte completa: o daemon Docker não estava disponível, inclusive com acesso escalado. A migração não foi aplicada ao projeto. A configuração precisa preservar `DATABASE_URL_OWNER` para migrations e `DATABASE_URL` para execução com RLS. Repetir em banco isolado antes de qualquer adoção.
+
+## Ensaio Prisma 7 com PostgreSQL isolado
+
+Com Docker disponível, o ensaio no diretório temporário usou banco próprio na porta 55473 e aplicou as duas migrations. Prisma 7.10.1 com `@prisma/adapter-pg` e override `effect` 3.22.6: geração, migrations, build, lint, formatação e 18 suítes/416 testes passaram, incluindo autenticação e RLS. Runtime usou role `praxis_app` sem superusuário ou BYPASSRLS; migrations usaram `praxis_owner`. `npm audit --omit=dev` não apontou alertas na árvore do ensaio. O container temporário foi encerrado.
+
+Limitação: a reinstalação limpa recriou o lockfile e atualizou outras dependências, de modo que ainda não há um patch reproduzível da migração para o backend. A versão do produto permanece Prisma 6; não usar os resultados para afirmar compatibilidade de uma alteração ainda não reproduzida.
