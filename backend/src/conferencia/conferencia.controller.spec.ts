@@ -133,4 +133,50 @@ describe('API da conferência', () => {
       .expect(200);
     expect(lista.body).toEqual([]);
   });
+
+  it('exige CSRF nas rotas que mudam estado e esconde recurso de outro escritório', async () => {
+    const a = await criarEscritorio([{ modulo: 'conferencia', ativo: true }]);
+    const b = await criarEscritorio([{ modulo: 'conferencia', ativo: true }]);
+    ids.push(a.id, b.id);
+    const sa = await entrar(http, a),
+      sb = await entrar(http, b);
+    for (const rota of [
+      '/clientes',
+      '/conferencias',
+      '/conferencias/x/documentos/y/reprocessar',
+    ]) {
+      await request(http)
+        .post(rota)
+        .set('Cookie', sa.cookie)
+        .set('Origin', ORIGEM)
+        .expect(403);
+      await request(http)
+        .post(rota)
+        .set('Cookie', sa.cookie)
+        .set('X-CSRF-Token', sa.csrf)
+        .expect(403);
+    }
+    const criado = await request(http)
+      .post('/conferencias')
+      .set('Cookie', sa.cookie)
+      .set('Origin', ORIGEM)
+      .set('X-CSRF-Token', sa.csrf)
+      .attach('arquivos[]', Buffer.from('não é xml'), 'teste.xml')
+      .expect(201);
+    const id = (criado.body as { id: string }).id;
+    const docId = (
+      (await request(http).get(`/conferencias/${id}`).set('Cookie', sa.cookie))
+        .body as { documentos: { id: string }[] }
+    ).documentos[0].id;
+    await request(http)
+      .post(`/conferencias/${id}/documentos/${docId}/reprocessar`)
+      .set('Cookie', sb.cookie)
+      .set('Origin', ORIGEM)
+      .set('X-CSRF-Token', sb.csrf)
+      .expect(404);
+    await request(http)
+      .get('/conferencias/nao-existe')
+      .set('Cookie', sa.cookie)
+      .expect(404);
+  });
 });
