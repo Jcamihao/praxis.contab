@@ -1,4 +1,5 @@
 import { AliquotasService, type AliquotasNominais } from './aliquotas.service';
+import { DisjuntorRtc } from './disjuntor';
 import { RtcContratoError, RtcEntradaInvalidaError } from './erros';
 import type { OpcoesCliente } from './http-com-retry';
 import {
@@ -44,15 +45,39 @@ export class RtcFacade {
   constructor(config: ConfigRtc, opcoes: OpcoesCliente = {}) {
     const regimeUrl = config.regimeRegularUrl.replace(/\/$/, '');
     const simplesUrl = config.simplesNacionalUrl.replace(/\/$/, '');
-    this.regime = new RegimeRegularClient(regimeUrl, opcoes);
-    this.simples = new SimplesNacionalClient(simplesUrl, opcoes);
-    this.aliquotas = new AliquotasService(regimeUrl, opcoes);
+    const opcoesRegime = {
+      ...opcoes,
+      disjuntor: new DisjuntorRtc('REGIME_REGULAR', opcoes.agora),
+    };
+    const opcoesSimples = {
+      ...opcoes,
+      disjuntor: new DisjuntorRtc('SIMPLES_NACIONAL', opcoes.agora),
+    };
+    this.regime = new RegimeRegularClient(regimeUrl, opcoesRegime);
+    this.simples = new SimplesNacionalClient(simplesUrl, opcoesSimples);
+    this.aliquotas = new AliquotasService(regimeUrl, opcoesRegime);
   }
 
   calcular(op: OperacaoRtc): Promise<ResultadoRtc> {
+    if (op.baseNfse && op.crt === 3) return this.calcularComBaseNfse(op);
     if (op.crt === 1) return this.calcularSimples(op);
     if (op.crt === 3) return this.calcularRegimeRegular(op);
     throw new Error(`crt ${String(op.crt)} fora do escopo do núcleo`);
+  }
+
+  private async calcularComBaseNfse(op: OperacaoRtc): Promise<ResultadoRtc> {
+    const ano = Number(dataDo(op.dhFatoGerador).slice(0, 4));
+    const baseCalculo = await this.regime.baseNfse(ano, op.baseNfse!, op.id);
+    const operacao = {
+      ...op,
+      baseNfse: undefined,
+      itens: op.itens.map((item) => ({ ...item, baseCalculo })),
+    };
+    const resultado = await this.calcularRegimeRegular(operacao);
+    return {
+      ...resultado,
+      itens: resultado.itens.map((item) => ({ ...item, baseCalculo })),
+    };
   }
 
   private async calcularRegimeRegular(op: OperacaoRtc): Promise<ResultadoRtc> {
@@ -161,6 +186,9 @@ export class RtcFacade {
         vIbs,
         vIs: texto(obj.tribCalc?.IS?.vIS),
         memoriaCalculo: memoria([
+          obj.tribCalc?.IBSCBS?.memoriaCalculo?.cbs,
+          obj.tribCalc?.IBSCBS?.memoriaCalculo?.ibsUF,
+          obj.tribCalc?.IBSCBS?.memoriaCalculo?.ibsMun,
           g?.gIBSUF?.memoriaCalculo,
           g?.gIBSMun?.memoriaCalculo,
           g?.gCBS?.memoriaCalculo,

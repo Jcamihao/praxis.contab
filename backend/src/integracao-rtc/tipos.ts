@@ -18,6 +18,16 @@ export interface ItemRtc {
   pCBSSN?: string;
 }
 
+export interface BaseNfse {
+  valorServico: string;
+  descontoIncondicional?: string;
+  vCalcReeRepRes?: string;
+  vCalcDedRedIBSCBS?: string;
+  iss?: string;
+  pis?: string;
+  cofins?: string;
+}
+
 export interface OperacaoRtc {
   id: string;
   dhFatoGerador: string;
@@ -26,12 +36,14 @@ export interface OperacaoRtc {
   municipio: number;
   crt: 1 | 3;
   tpDoc?: string;
+  baseNfse?: BaseNfse;
   itens: ItemRtc[];
 }
 
 export interface ResultadoItemRtc {
   numero: number;
   estado: 'SIMULADO' | 'ERRO';
+  baseCalculo?: string;
   vCbs?: string;
   vIbs?: string;
   vIs?: string;

@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { RtcContratoError, RtcIndisponivelError } from './erros';
 import type { Calculadora } from './tipos';
+import type { DisjuntorRtc } from './disjuntor';
 
 // 1 chamada inicial + 2 retentativas = 3 chamadas no total.
 export const RETENTATIVAS_EXTRAS = 2;
@@ -16,6 +17,7 @@ export interface OpcoesHttp {
   timeoutMs?: number;
   esperaBaseMs?: number;
   espera?: (ms: number) => Promise<void>;
+  disjuntor?: DisjuntorRtc;
 }
 
 export interface RequisicaoRtc {
@@ -24,6 +26,7 @@ export interface RequisicaoRtc {
   url: string;
   corpo?: unknown;
   operacaoId?: string;
+  interpretarResposta?: (texto: string) => unknown;
 }
 
 class CorpoGrandeError extends Error {
@@ -41,6 +44,11 @@ export async function requisitarJson<T>(
   req: RequisicaoRtc,
   opcoes: OpcoesHttp = {},
 ): Promise<T> {
+  if (opcoes.disjuntor) {
+    return opcoes.disjuntor.executar(() =>
+      requisitarJson<T>(req, { ...opcoes, disjuntor: undefined }),
+    );
+  }
   const timeoutMs = opcoes.timeoutMs ?? TIMEOUT_MS;
   const esperaBaseMs = opcoes.esperaBaseMs ?? ESPERA_BASE_MS;
   const espera = opcoes.espera ?? esperarDe;
@@ -96,7 +104,11 @@ export async function requisitarJson<T>(
 
     if (status >= 200 && status < 300) {
       try {
-        return JSON.parse(texto) as T;
+        return (
+          req.interpretarResposta
+            ? req.interpretarResposta(texto)
+            : JSON.parse(texto)
+        ) as T;
       } catch {
         throw new RtcContratoError(req.calculadora, status, []);
       }

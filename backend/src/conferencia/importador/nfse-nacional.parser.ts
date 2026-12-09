@@ -50,6 +50,7 @@ export function extrairNfseNacional(nfse: unknown): DocumentoExtraido {
     municipio: Number(municipioTexto),
     dhFatoGerador,
     itens: [item],
+    baseNfse: extrairBase(infNFSe, infDPS),
   };
 }
 
@@ -80,5 +81,29 @@ function extrairItem(infNFSe: No, infDPS: No): ItemExtraido {
     cClassTrib: textoCom(grupo, 'cClassTrib', CCLASS_TRIB),
     baseCalculo: vBC ?? vServ,
     baseOrigem: vBC !== undefined ? 'vBC' : 'vProd',
+  };
+}
+
+function extrairBase(infNFSe: No, infDPS: No) {
+  const valoresDps = objeto(infDPS, 'valores');
+  const valoresNota = objeto(infNFSe, 'valores');
+  const valoresIbs = objeto(objeto(infNFSe, 'IBSCBS'), 'valores');
+  const tribFed = objeto(objeto(valoresDps, 'trib'), 'tribFed');
+  const pisCofins = objeto(tribFed, 'piscofins');
+  return {
+    valorServico: textoObrigatorioCom(
+      objeto(valoresDps, 'vServPrest'),
+      'vServ',
+      DECIMAL_15_2,
+    ),
+    descontoIncondicional: textoCom(
+      objeto(valoresDps, 'vDescCondIncond'),
+      'vDescIncond',
+      DECIMAL_15_2,
+    ),
+    vCalcReeRepRes: textoCom(valoresIbs, 'vCalcReeRepRes', DECIMAL_15_2),
+    iss: textoCom(valoresNota, 'vISSQN', DECIMAL_15_2),
+    pis: textoCom(pisCofins, 'vPis', DECIMAL_15_2),
+    cofins: textoCom(pisCofins, 'vCofins', DECIMAL_15_2),
   };
 }

@@ -97,7 +97,11 @@ export function planejar(
           pCBSSN: cliente.pCBSSN,
         }
       : undefined;
-  const { enviaveis, recusados } = montarItens(doc.itens, crt, simples);
+  // NFS-e sem os valores da base (vServ) não tem como calcular a base de IBS/CBS.
+  const { enviaveis, recusados } =
+    doc.tipo === 'NFSE' && !doc.baseNfse
+      ? { enviaveis: [], recusados: doc.itens }
+      : montarItens(doc.itens, crt, simples);
   const semEnvio = recusados.map((item) => ({
     ...itemVazio(item),
     estado: 'erro' as const,
@@ -116,6 +120,7 @@ export function planejar(
     municipio: doc.municipio,
     crt,
     tpDoc: tpDocDe(doc),
+    baseNfse: doc.baseNfse,
     itens: enviaveis,
   };
   return { tipo: 'calcular', operacao, enviados: enviaveis, semEnvio };
@@ -177,6 +182,7 @@ export function consolidarItens(
 
     return {
       ...base,
+      baseCalculo: valorOuNulo(r.baseCalculo) ?? base.baseCalculo,
       vCbsNota: valorOuNulo(grupo?.vCbs),
       vCbsCalculado: valorOuNulo(r.vCbs),
       vIbsNota: valorOuNulo(grupo?.vIbs),

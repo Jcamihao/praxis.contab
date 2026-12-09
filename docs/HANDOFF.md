@@ -12,16 +12,16 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 ## 2. Repositório
 
 - **Caminho local:** `/home/caminhao/coding/praxis./praxis.contab` (era `praxis.contab/app` até 2026-11-30; a pasta foi achatada para a raiz e `backend/` ficou na raiz do repositório). Pesquisa dos repos da Receita: `docs/HANDOFF-pesquisa.md`
-- **Remoto:** sem remoto. Push não feito (nem possível ainda).
+- **Remoto:** `origin` configurado em `https://github.com/Jcamihao/praxis.contab.git`. Não foi feito push nesta sessão.
 - **Convenção de commit:** prosa em português, primeira linha no formato `tipo: descrição` (`chore:`, `docs:`, `feat:`, `fix:`). Commit termina com a linha `Co-Authored-By` do harness.
 - **Estado do git (2026-11-30):** Tarefa 6 (serviço da conferência) já mesclada em `develop` (merge `8f0d6b0`) e a branch apagada. Ver "Onde parou".
 
 ### Branch de trabalho
 
-- **Branch atual:** `develop`, nenhuma branch de trabalho aberta. A próxima tarefa abre `feat/<nome>` a partir de `develop`.
-- **Tipo:** não se aplica
+- **Branch atual:** `feat/api-conferencia`, criada de `develop`; Tarefa 7 em revisão e Tarefa 7b em andamento nesta mesma sessão.
+- **Tipo:** feat
 - **Base:** `develop` (tem as Tarefas 0 a 6, último merge `8f0d6b0`)
-- **No remoto:** não (sem remoto configurado)
+- **No remoto:** branch de trabalho ainda não enviada.
 - **Confirmação no início da sessão:** `git branch --show-current` deve dar `develop` (ou a branch da tarefa aberta). Se divergir, avisar antes de qualquer commit.
 
 ### Últimos commits relevantes
@@ -110,6 +110,10 @@ Armadilhas:
 
 ## 6. Onde parou
 
+- **Sessão atual:** API de clientes, conferências, reprocessamento e CSV implementada; build, lint, formatação e 408 testes passaram com PostgreSQL local. Revisão em andamento antes do fechamento. Upload usa arquivos temporários privados e leitura sequencial; queda abrupta pode deixar arquivo órfão em `/tmp`, e o cancelamento da conexão ainda não tem teste automatizado. A Tarefa 7b está parcial: versão 1.7.2 fixada e testada, disjuntor e integração de base implementados. A conferência de NFS-e foi liberada em 2026-12-08: os caminhos dos campos da base foram conferidos contra o XSD oficial (`tiposComplexos_v1.01.xsd`) e a nota de exemplo da Receita (fixture `nfse-oficial-receita.xml`, base 1000,00 menos ISS 50,00 dá 950,00, igual ao `vBC` da nota). Limite: `vCalcDedRedIBSCBS` (locação e serviço médico) não vem da nota e não é enviado; nesses casos a base pode divergir. A 1.7.3 não foi adotada; em ambas as versões o banco gerado retornou 404 na consulta de alíquota federal de 2027.
+- **Ambiente:** container PostgreSQL deste projeto iniciado na porta 5437 e duas migrations aplicadas. Calculadora de regime regular 1.7.2 iniciada na porta 8080; endpoint de base validado em dois casos. Não houve ponta a ponta com NFS-e real.
+- As referências antigas abaixo a branches não mescladas e à ausência de remoto estão desatualizadas; as Tarefas 0 a 6 já constam em `develop`.
+
 - **Tarefas 0 a 5 em `develop`.**
 - **Tarefa 6 (serviço da conferência), branch `feat/servico-conferencia`, não mergeada em `develop`:**
   - `backend/src/conferencia/`: `ConferenciaModule` (registrado no `AppModule`), `ConferenciaService` com `criar(escritorioId, arquivos)` e `reprocessar(escritorioId, conferenciaId, documentoId)`, e `comparar(nota, calculado)`. Porta pública: `backend/src/conferencia/index.ts`. Sem controllers (Tarefa 7).
@@ -161,6 +165,9 @@ Armadilhas:
 - **Estado do ambiente:** banco de dev no compose (`app-postgres-1`) parado ao fim da tarefa (`docker compose down`), volume mantido.
 
 ## 7. O que falta
+
+**Prioridade definida pelo dono nesta sessão:** adiar as Tarefas 8, 9 e 10 enquanto as telas são planejadas e iniciar o desenho da Fase 2 (emissão). A Tarefa 7b continua parcial: o bloqueio de NFS-e foi removido em 2026-12-08 (commit `ca07dfe`; a base do IBS/CBS vem da calculadora, e NFS-e sem os valores da base recebe `DADOS_INSUFICIENTES`); falta a validação de classificação (item 4 da 7b). A primeira entrega da Fase 2 será somente NFS-e padrão nacional para MEI e Simples Nacional; no fluxo inicial o cliente fornece o certificado A1 ao escritório, que será guardado criptografado no banco com chave fora dele (decisões do dono em 2026-12-08). O protótipo da open-nfse está documentado em `docs/avaliacao-open-nfse.md`: importação NestJS passou no Node 22.23.3 e falhou no Node 20.20.2 por requisito do undici; npm ci original do fork falhou por lockfile inconsistente; patch do protótipo reproduziu instalação e build em cópia limpa no Node 22, como descrito na avaliação. Build, lint, formatação e 415 testes do backend passaram com Node 22.23.3 e PostgreSQL local; não houve mudança da versão configurada nem teste de contrato RTC nesta verificação. Revisão inicial identificou alertas em três dependências do protótipo (dois altos), cache de chave PEM e log de URL; `npm audit fix` falhou na cópia temporária. Após atualização de fast-xml-parser para 5.12.1 e override de effect 3.22.6 na configuração Prisma, restam três pacotes altos na cadeia Prisma/deepmerge-ts no audit de produção; audit completo também lista 20 moderados de desenvolvimento. O override substitui versão fixada pelo Prisma e traz risco residual; um ensaio isolado com Prisma 7.10.1 compilou e passou 145 testes unitários; sem override effect ainda há três alertas altos. Em ensaio posterior com PostgreSQL isolado, migrations, RLS e 416 testes passaram com Prisma 7.10.1 e override effect, e o audit de produção zerou; o lockfile do ensaio atualizou outras dependências, então a migração ainda não é reproduzível no backend. Ver a avaliação antes de adotar. Build, lint, formatação e 415 testes passaram no Node 22. Ver detalhes em `docs/avaliacao-open-nfse.md`. Adoção depende de correções, revisão de segurança e validação fiscal. A Fase 2 ainda requer outras decisões do dono e spec própria; a implementação não deve depender de concluir as telas antes do planejamento.
+
 
 Ordem vem do plano (`docs/superpowers/plans/...`, pasta pai).
 

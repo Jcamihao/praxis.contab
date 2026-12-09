@@ -146,14 +146,27 @@ describe('planejar', () => {
     });
   });
 
-  it('NFS-e usa tpDoc 91', () => {
-    const plano = planejar(
+  it('NFS-e com base: envia a base à calculadora; sem base: DADOS_INSUFICIENTES', () => {
+    const baseNfse = { valorServico: '100.00', iss: '5.00' };
+    const com = planejar(
+      'doc-1',
+      { ...base, tipo: 'NFSE', modelo: 'NFSE', baseNfse },
+      cliente,
+    );
+    if (com.tipo !== 'calcular') throw new Error('esperado calcular');
+    expect(com.operacao?.baseNfse).toEqual(baseNfse);
+
+    const sem = planejar(
       'doc-1',
       { ...base, tipo: 'NFSE', modelo: 'NFSE' },
       cliente,
     );
-    if (plano.tipo !== 'calcular') throw new Error('esperado calcular');
-    expect(plano.operacao?.tpDoc).toBe('91');
+    if (sem.tipo !== 'calcular') throw new Error('esperado calcular');
+    expect(sem.operacao).toBeUndefined();
+    expect(sem.semEnvio[0]).toMatchObject({
+      estado: 'erro',
+      erroCodigo: 'DADOS_INSUFICIENTES',
+    });
   });
 });
 
