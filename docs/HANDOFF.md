@@ -18,10 +18,10 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 ### Branch de trabalho
 
-- **Branch atual:** `feat/api-conferencia`, criada de `develop`; Tarefa 7 em revisão e Tarefa 7b em andamento nesta mesma sessão.
-- **Tipo:** feat
-- **Base:** `develop` (tem as Tarefas 0 a 6, último merge `8f0d6b0`)
-- **No remoto:** branch de trabalho ainda não enviada.
+- **Branch atual:** `develop`, sem branch de trabalho aberta. `feat/api-conferencia` (Tarefas 7 e 7b) foi mergeada em `develop` (merge `df71780`) e apagada em 2026-12-09.
+- **Tipo:** não se aplica
+- **Base:** `develop` (tem as Tarefas 0 a 7b parcial; falta o item 4 da 7b)
+- **No remoto:** sem remoto, nada enviado.
 - **Confirmação no início da sessão:** `git branch --show-current` deve dar `develop` (ou a branch da tarefa aberta). Se divergir, avisar antes de qualquer commit.
 
 ### Últimos commits relevantes
