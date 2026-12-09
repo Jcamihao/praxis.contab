@@ -1,6 +1,7 @@
 import { CacheComValidade, VALIDADE_VERSAO_MS } from './cache';
 import { RtcContratoError } from './erros';
 import { requisitarJson, type OpcoesCliente } from './http-com-retry';
+import type { BaseNfse } from './tipos';
 
 export interface ErroItemRegime {
   code?: string;
@@ -13,6 +14,7 @@ export interface ObjetoRegime {
   estadoItem: string;
   tribCalc?: {
     IBSCBS?: {
+      memoriaCalculo?: { cbs?: string; ibsUF?: string; ibsMun?: string };
       gIBSCBS?: {
         vIBS?: unknown;
         gIBSUF?: { memoriaCalculo?: string };
@@ -59,6 +61,33 @@ export class RegimeRegularClient {
     if (!Array.isArray(resposta?.objetos)) {
       throw new RtcContratoError('REGIME_REGULAR', 200, ['RESPOSTA_INVALIDA']);
     }
+    return resposta;
+  }
+
+  async baseNfse(
+    anoFatoGerador: number,
+    base: BaseNfse,
+    operacaoId: string,
+  ): Promise<string> {
+    // Preserva o texto do número JSON: JSON.parse converteria o decimal para float.
+    const resposta = await requisitarJson<string>(
+      {
+        calculadora: 'REGIME_REGULAR',
+        metodo: 'POST',
+        url: `${this.baseUrl}/calculadora/nfse/base-calculo`,
+        corpo: { anoFatoGerador, ...base },
+        operacaoId,
+        interpretarResposta: (texto) => {
+          const match =
+            /^\s*\{\s*"baseCalculo"\s*:\s*(?:"(\d+(?:\.\d+)?)"|(\d+(?:\.\d+)?))\s*\}\s*$/.exec(
+              texto,
+            );
+          if (!match) throw new Error('Resposta de base inválida');
+          return match[1] ?? match[2];
+        },
+      },
+      this.opcoes,
+    );
     return resposta;
   }
 

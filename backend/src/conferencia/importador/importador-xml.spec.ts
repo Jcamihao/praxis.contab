@@ -175,6 +175,14 @@ describe('extrairDocumento: NFS-e padrão nacional (nfse/nota.xsd)', () => {
       codigoUf: 43,
       municipio: 4305108,
       dhFatoGerador: '2026-11-10T12:00:00-03:00',
+      baseNfse: {
+        valorServico: '1000.00',
+        descontoIncondicional: undefined,
+        vCalcReeRepRes: undefined,
+        iss: undefined,
+        pis: undefined,
+        cofins: undefined,
+      },
       itens: [
         {
           numero: 1,

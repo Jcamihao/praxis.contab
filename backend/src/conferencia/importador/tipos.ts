@@ -2,6 +2,8 @@
 // copiada do XML (zeros à esquerda preservados). Só códigos de UF/município, número de item,
 // CRT e tpNF viram number, porque o contrato do núcleo os tipa assim.
 
+import type { BaseNfse } from '../../integracao-rtc';
+
 export type ItemExtraido = {
   numero: number;
   ncm?: string;
@@ -29,6 +31,7 @@ export type DocumentoExtraido = {
   dhFatoGerador: string;
   itens: ItemExtraido[];
   gruposNota?: Record<number, GrupoNota>;
+  baseNfse?: BaseNfse;
 };
 
 export type MotivoRejeicao =

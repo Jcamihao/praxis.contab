@@ -97,12 +97,20 @@ export function planejar(
           pCBSSN: cliente.pCBSSN,
         }
       : undefined;
-  const { enviaveis, recusados } = montarItens(doc.itens, crt, simples);
+  // O mapeamento das deduções de IBS/CBS da NFS-e ainda não foi confirmado.
+  // Não calcular com parcelas presumidas como zero.
+  const { enviaveis, recusados } =
+    doc.tipo === 'NFSE'
+      ? { enviaveis: [], recusados: doc.itens }
+      : montarItens(doc.itens, crt, simples);
   const semEnvio = recusados.map((item) => ({
     ...itemVazio(item),
     estado: 'erro' as const,
     erroCodigo: DADOS_INSUFICIENTES,
-    erroDescricao: 'Dados insuficientes para o cálculo deste item',
+    erroDescricao:
+      doc.tipo === 'NFSE'
+        ? 'Cálculo de NFS-e aguarda validação das deduções da base de IBS/CBS'
+        : 'Dados insuficientes para o cálculo deste item',
   }));
 
   if (enviaveis.length === 0) {
@@ -116,6 +124,7 @@ export function planejar(
     municipio: doc.municipio,
     crt,
     tpDoc: tpDocDe(doc),
+    baseNfse: doc.baseNfse,
     itens: enviaveis,
   };
   return { tipo: 'calcular', operacao, enviados: enviaveis, semEnvio };
@@ -177,6 +186,7 @@ export function consolidarItens(
 
     return {
       ...base,
+      baseCalculo: valorOuNulo(r.baseCalculo) ?? base.baseCalculo,
       vCbsNota: valorOuNulo(grupo?.vCbs),
       vCbsCalculado: valorOuNulo(r.vCbs),
       vIbsNota: valorOuNulo(grupo?.vIbs),

@@ -1,21 +1,21 @@
-# Calculadora RTC - Regime Regular (Receita Federal), versão 1.6.1
-# Contexto de build: clone read-only de repos/calculadora-rtc-regime-regular
-#   docker build -f app/infra/calc-regime-regular/Dockerfile <caminho>/repos/calculadora-rtc-regime-regular
+# Calculadora oficial 1.7.2. A tag e o commit são verificados no build.
+FROM alpine/git:2.49.1 AS fonte
+ARG RTC_TAG=1.7.2
+ARG RTC_COMMIT=39363aa84103c6d58f7e8e76acb2f592691ec382
+RUN git clone --depth 1 --branch "$RTC_TAG" https://github.com/ReceitaFederal/calculadora-rtc-regime-regular.git /src \
+ && test "$(git -C /src rev-parse HEAD)" = "$RTC_COMMIT" \
+ && rm -rf /src/.git
 
-# ---------- Estágio 1: build do JAR e geração do banco SQLite via Flyway ----------
-FROM eclipse-temurin:21-jdk AS build
+FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /src
-COPY . .
-RUN chmod +x mvnw \
- && ./mvnw clean package -DskipTests --batch-mode \
+COPY --from=fonte /src/ .
+RUN mvn clean package -DskipTests --batch-mode \
  && mkdir -p ./calculadora/db \
- && ./mvnw flyway:migrate -Dflyway.configFiles=./flyway/flyway-pro.conf --batch-mode --errors \
- && ls -lah ./calculadora/db/calculadora-pro.db
+ && mvn flyway:migrate -Dflyway.configFiles=./flyway/flyway-pro.conf --batch-mode --errors \
+ && test -f ./calculadora/db/calculadora-pro.db
 
-# ---------- Estágio 2: runtime enxuto ----------
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 WORKDIR /app
-# A app procura ./calculadora/db relativo ao diretório de execução (/app).
 COPY --from=build /src/target/api-regime-geral.jar /app/api-regime-geral.jar
 COPY --from=build /src/calculadora /app/calculadora
 EXPOSE 8080

@@ -11,6 +11,7 @@ export {
 } from './erros';
 export type {
   Calculadora,
+  BaseNfse,
   ItemRtc,
   OperacaoRtc,
   ResultadoItemRtc,

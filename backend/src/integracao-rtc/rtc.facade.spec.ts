@@ -197,7 +197,10 @@ describe('RtcFacade', () => {
     ).toEqual([OBS_REGIME]);
     expect(simples.requisicoes).toHaveLength(0);
 
-    await facade.calcular(operacaoSimples());
+    await facade.calcular({
+      ...operacaoSimples(),
+      baseNfse: { valorServico: '105.00', iss: '2.00' },
+    });
     expect(
       simples.requisicoes
         .filter((r) => r.metodo === 'POST')
@@ -460,6 +463,76 @@ describe('RtcFacade', () => {
     expect(res.itens[0].vIbs).toBe('0.10');
     expect(typeof res.itens[0].vCbs).toBe('string');
     expect(res.itens[0].memoriaCalculo).toContain('mc-cbs');
+  });
+
+  it.each([
+    [{ valorServico: '105.00' }, '105.00'],
+    [
+      { valorServico: '105.00', descontoIncondicional: '5.00', iss: '2.00' },
+      '98.00',
+    ],
+  ])(
+    'calcula a base NFS-e antes do regime geral: %p',
+    async (baseNfse, baseEsperada) => {
+      respondeRegime((req) => {
+        if (req.caminho === '/api/calculadora/nfse/base-calculo') {
+          expect(req.corpo).toEqual({ anoFatoGerador: 2026, ...baseNfse });
+          return { status: 200, texto: `{"baseCalculo":${baseEsperada}}` };
+        }
+        if (req.caminho === OBS_REGIME) {
+          expect(corpoObs(req).itens[0].baseCalculo).toBe(baseEsperada);
+          return { status: 200, corpo: respostaRegime([objetoRegime(1)]) };
+        }
+        return undefined;
+      });
+      const resultado = await facade.calcular({
+        ...operacaoRegime('2026-06-01T10:00:00-03:00'),
+        baseNfse,
+      });
+      expect(resultado.itens[0].baseCalculo).toBe(baseEsperada);
+    },
+  );
+
+  it('não calcula tributos quando a base NFS-e vem inválida', async () => {
+    respondeRegime((req) =>
+      req.caminho === '/api/calculadora/nfse/base-calculo'
+        ? { status: 200, texto: '{"baseCalculo":null}' }
+        : undefined,
+    );
+    await expect(
+      facade.calcular({
+        ...operacaoRegime('2026-06-01T10:00:00-03:00'),
+        baseNfse: { valorServico: '100.00' },
+      }),
+    ).rejects.toBeInstanceOf(RtcContratoError);
+    expect(regime.requisicoes.some((req) => req.caminho === OBS_REGIME)).toBe(
+      false,
+    );
+  });
+
+  it('lê memória de cálculo da calculadora 1.7.2', async () => {
+    const objeto = objetoRegime(1);
+    const resposta = {
+      ...objeto,
+      tribCalc: {
+        IBSCBS: {
+          ...objeto.tribCalc.IBSCBS,
+          memoriaCalculo: {
+            cbs: 'nova-cbs',
+            ibsUF: 'nova-uf',
+            ibsMun: 'nova-mun',
+          },
+          gIBSCBS: { vIBS: '0.48', gCBS: { vCBS: '42.20' } },
+        },
+      },
+    };
+    respondeRegime(() => ({ status: 200, corpo: respostaRegime([resposta]) }));
+    const resultado = await facade.calcular(
+      operacaoRegime('2026-06-01T10:00:00-03:00'),
+    );
+    expect(resultado.itens[0].memoriaCalculo).toBe(
+      'nova-cbs\nnova-uf\nnova-mun',
+    );
   });
 
   it('a versao e cacheada por 5 min e renovada depois', async () => {

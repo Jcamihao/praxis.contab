@@ -11,9 +11,9 @@ name: praxis-calc
 services:
   calc-regime-regular:
     build:
-      context: ../../repos/calculadora-rtc-regime-regular
-      dockerfile: ../../app/infra/calc-regime-regular/Dockerfile
-    image: praxis-calc-regime-regular:1.6.1
+      context: ..
+      dockerfile: infra/calc-regime-regular/Dockerfile
+    image: praxis-calc-regime-regular:1.7.2
     ports:
       - "127.0.0.1:8080:8080"
     networks:
@@ -22,10 +22,10 @@ services:
 
   calc-simples-nacional:
     build:
-      context: ../../repos/calculadora-rtc-simples-nacional
-      dockerfile: ../../app/infra/calc-simples-nacional/Dockerfile
+      context: ../repos/calculadora-rtc-simples-nacional
+      dockerfile: ../../infra/calc-simples-nacional/Dockerfile
       additional_contexts:
-        flyway-src: ../../repos/calculadora-rtc-regime-regular
+        flyway-src: ../repos/calculadora-rtc-regime-regular
     image: praxis-calc-simples-nacional:0.0.6
     ports:
       - "127.0.0.1:8082:8082"

@@ -146,14 +146,18 @@ describe('planejar', () => {
     });
   });
 
-  it('NFS-e usa tpDoc 91', () => {
+  it('NFS-e não é calculada enquanto o mapeamento de deduções não for confirmado', () => {
     const plano = planejar(
       'doc-1',
       { ...base, tipo: 'NFSE', modelo: 'NFSE' },
       cliente,
     );
     if (plano.tipo !== 'calcular') throw new Error('esperado calcular');
-    expect(plano.operacao?.tpDoc).toBe('91');
+    expect(plano.operacao).toBeUndefined();
+    expect(plano.semEnvio[0]).toMatchObject({
+      estado: 'erro',
+      erroCodigo: 'DADOS_INSUFICIENTES',
+    });
   });
 });
 
