@@ -15,6 +15,7 @@ export type EnvelopeCifrado = {
 const ALGORITMO = 'aes-256-gcm';
 const TAMANHO_DEK = 32;
 const TAMANHO_IV = 12;
+const TAMANHO_TAG = 16;
 
 export async function cifrarEnvelope(
   provedor: ProvedorChaveMestra,
@@ -57,8 +58,17 @@ function decifrarComDek(
   envelope: EnvelopeCifrado,
   aad: string,
 ): Buffer {
+  // GCM aceitaria tag truncada (4 bytes) se ninguem checar: tamanho exato antes de decifrar.
+  if (
+    envelope.iv.length !== TAMANHO_IV ||
+    envelope.tag.length !== TAMANHO_TAG
+  ) {
+    throw new EnvelopeInvalido();
+  }
   try {
-    const decifra = createDecipheriv(ALGORITMO, dek, envelope.iv);
+    const decifra = createDecipheriv(ALGORITMO, dek, envelope.iv, {
+      authTagLength: TAMANHO_TAG,
+    });
     decifra.setAAD(Buffer.from(aad));
     decifra.setAuthTag(envelope.tag);
     return Buffer.concat([decifra.update(envelope.dados), decifra.final()]);

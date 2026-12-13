@@ -111,4 +111,48 @@ describe('envelope AES-256-GCM', () => {
     expect((erro as Error).message).not.toContain(chave);
     expect((erro as Error).message).not.toContain(TEXTO.toString());
   });
+
+  it.each([
+    ['tag truncada', 'tag', 4],
+    ['tag maior', 'tag', 17],
+    ['tag vazia', 'tag', 0],
+    ['iv curto', 'iv', 8],
+    ['iv longo', 'iv', 16],
+  ] as const)('%s e rejeitada antes de decifrar', async (_n, campo, tam) => {
+    const provedor = provedorDeTeste();
+    const env = await cifrarEnvelope(provedor, TEXTO, AAD);
+    const ajustado = Buffer.alloc(tam);
+    env[campo].copy(ajustado, 0, 0, Math.min(tam, env[campo].length));
+
+    await expect(
+      decifrarEnvelope(provedor, { ...env, [campo]: ajustado }, AAD),
+    ).rejects.toBeInstanceOf(EnvelopeInvalido);
+  });
+
+  it('tag tem 16 bytes e iv tem 12', async () => {
+    const env = await cifrarEnvelope(provedorDeTeste(), TEXTO, AAD);
+
+    expect(env.tag.length).toBe(16);
+    expect(env.iv.length).toBe(12);
+  });
+
+  it('zera a DEK em claro tambem quando a decifragem falha', async () => {
+    const provedor = provedorDeTeste();
+    const env = await cifrarEnvelope(provedor, TEXTO, AAD);
+    let dekCapturada: Buffer | undefined;
+    const espiao: ProvedorChaveMestra = {
+      idChave: provedor.idChave,
+      cifrar: (dek) => provedor.cifrar(dek),
+      decifrar: async (d) => {
+        dekCapturada = await provedor.decifrar(d);
+        return dekCapturada;
+      },
+    };
+
+    await expect(
+      decifrarEnvelope(espiao, env, 'outro:aad'),
+    ).rejects.toBeInstanceOf(EnvelopeInvalido);
+
+    expect(dekCapturada?.every((byte) => byte === 0)).toBe(true);
+  });
 });

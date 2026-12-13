@@ -123,4 +123,12 @@ describe('validarEnv', () => {
     expect(mensagem).toMatch(/EMISSAO_CHAVE_MESTRA/);
     expect(mensagem).not.toContain(invalida);
   });
+
+  it('EMISSAO_CHAVE_MESTRA com bits finais nao canonicos falha', () => {
+    const ok = Buffer.alloc(32, 7).toString('base64');
+    const ruim = `${ok.slice(0, 42)}${ok[42] === 'B' ? 'C' : 'B'}=`;
+    expect(() =>
+      validarEnv({ ...ambienteValido, EMISSAO_CHAVE_MESTRA: ruim }),
+    ).toThrow(/EMISSAO_CHAVE_MESTRA/);
+  });
 });

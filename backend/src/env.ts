@@ -32,10 +32,11 @@ function ehUrlHttp(valor: string): boolean {
 }
 
 function ehChaveMestra(valor: string): boolean {
+  const bytes = Buffer.from(valor, 'base64');
   return (
-    valor.length % 4 === 0 &&
     BASE64.test(valor) &&
-    Buffer.from(valor, 'base64').length === TAMANHO_CHAVE_MESTRA
+    bytes.toString('base64') === valor &&
+    bytes.length === TAMANHO_CHAVE_MESTRA
   );
 }
 

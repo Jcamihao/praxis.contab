@@ -85,4 +85,20 @@ describe('ChaveMestraEnv', () => {
       ChaveMestraInvalida,
     );
   });
+
+  it.each([
+    ['com lixo no fim', (c: string) => `${c}\n`],
+    ['com espaco no meio', (c: string) => `${c.slice(0, 10)} ${c.slice(10)}`],
+    ['base64url', (c: string) => c.replace(/\+/g, '-').replace(/\//g, '_')],
+    [
+      'com bits finais nao canonicos',
+      (c: string) => `${c.slice(0, 42)}${c[42] === 'B' ? 'C' : 'B'}=`,
+    ],
+  ])('rejeita base64 %s', (_nome, alterar) => {
+    // chave fixa com '+' e '/' garante que base64url difere do base64
+    const chave = Buffer.alloc(32, 0xfb).toString('base64');
+    expect(() => new ChaveMestraEnv(alterar(chave))).toThrow(
+      ChaveMestraInvalida,
+    );
+  });
 });

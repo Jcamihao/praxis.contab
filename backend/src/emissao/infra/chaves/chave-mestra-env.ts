@@ -78,9 +78,11 @@ function decifrarComChave(chave: Buffer, dekCifrada: Buffer): Buffer {
 }
 
 function decodificarChave(valorBase64: string): Buffer {
-  const valido = valorBase64.length % 4 === 0 && BASE64.test(valorBase64);
-  const chave = valido ? Buffer.from(valorBase64, 'base64') : Buffer.alloc(0);
-  if (chave.length !== TAMANHO_CHAVE) {
+  const chave = Buffer.from(valorBase64, 'base64');
+  // Ida e volta exata: rejeita lixo, espaco, base64url e bits finais nao canonicos.
+  const canonico =
+    BASE64.test(valorBase64) && chave.toString('base64') === valorBase64;
+  if (!canonico || chave.length !== TAMANHO_CHAVE) {
     throw new ChaveMestraInvalida();
   }
   return chave;
