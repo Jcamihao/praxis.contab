@@ -1,0 +1,96 @@
+import { Module } from '@nestjs/common';
+import { validarEnv } from '../env';
+import { ModulosModule } from '../modulos';
+import { TenantPrismaService } from '../prisma';
+import { CadastrarCertificado } from './aplicacao/cadastrar-certificado';
+import { ConsultarCertificado } from './aplicacao/consultar-certificado';
+import { CifradorEnvelope } from './infra/chaves/cifrador-envelope';
+import { ChaveMestraEnv } from './infra/chaves/chave-mestra-env';
+import { CofreCertificadosCifrado } from './infra/certificados/cofre-certificados';
+import { LeitorPfx } from './infra/certificados/leitor-pfx';
+import { LeitorClientePrisma } from './infra/persistencia/leitor-cliente-prisma';
+import { RepositorioCertificadosPrisma } from './infra/persistencia/repositorio-certificados-prisma';
+import { CertificadosController } from './http/certificados.controller';
+import {
+  CIFRADOR_SEGREDO,
+  LEITOR_CERTIFICADO,
+  LEITOR_CLIENTE,
+  PROVEDOR_CHAVE_MESTRA,
+  RELOGIO,
+  REPOSITORIO_CERTIFICADOS,
+} from './tokens';
+import type { ProvedorChaveMestra } from './dominio/portas/provedor-chave-mestra';
+import type { CifradorSegredo } from './dominio/portas/cifrador-segredo';
+import type { RepositorioCertificados } from './dominio/portas/repositorio-certificados';
+import type { LeitorCertificado } from './dominio/portas/leitor-certificado';
+import type { LeitorCliente } from './dominio/portas/leitor-cliente';
+import type { Relogio } from './dominio/portas/relogio';
+
+// Unica composicao do modulo: liga as implementacoes as portas. Use cases so recebem dependencias pelo construtor.
+@Module({
+  imports: [ModulosModule],
+  controllers: [CertificadosController],
+  providers: [
+    {
+      provide: PROVEDOR_CHAVE_MESTRA,
+      useFactory: (): ProvedorChaveMestra =>
+        new ChaveMestraEnv(validarEnv().EMISSAO_CHAVE_MESTRA),
+    },
+    {
+      provide: CIFRADOR_SEGREDO,
+      inject: [PROVEDOR_CHAVE_MESTRA],
+      useFactory: (provedor: ProvedorChaveMestra): CifradorSegredo =>
+        new CifradorEnvelope(provedor),
+    },
+    {
+      provide: LEITOR_CERTIFICADO,
+      useFactory: (): LeitorCertificado => new LeitorPfx(),
+    },
+    {
+      provide: REPOSITORIO_CERTIFICADOS,
+      inject: [TenantPrismaService],
+      useFactory: (tenant: TenantPrismaService): RepositorioCertificados =>
+        new RepositorioCertificadosPrisma(tenant),
+    },
+    {
+      provide: LEITOR_CLIENTE,
+      inject: [TenantPrismaService],
+      useFactory: (tenant: TenantPrismaService): LeitorCliente =>
+        new LeitorClientePrisma(tenant),
+    },
+    {
+      provide: RELOGIO,
+      useFactory: (): Relogio => ({ agora: () => new Date() }),
+    },
+    {
+      provide: CadastrarCertificado,
+      inject: [
+        LEITOR_CERTIFICADO,
+        REPOSITORIO_CERTIFICADOS,
+        CIFRADOR_SEGREDO,
+        RELOGIO,
+      ],
+      useFactory: (
+        leitor: LeitorCertificado,
+        repositorio: RepositorioCertificados,
+        cifrador: CifradorSegredo,
+        relogio: Relogio,
+      ) => new CadastrarCertificado(leitor, repositorio, cifrador, relogio),
+    },
+    {
+      provide: ConsultarCertificado,
+      inject: [REPOSITORIO_CERTIFICADOS],
+      useFactory: (repositorio: RepositorioCertificados) =>
+        new ConsultarCertificado(repositorio),
+    },
+    {
+      provide: CofreCertificadosCifrado,
+      inject: [REPOSITORIO_CERTIFICADOS, CIFRADOR_SEGREDO],
+      useFactory: (
+        repositorio: RepositorioCertificados,
+        cifrador: CifradorSegredo,
+      ) => new CofreCertificadosCifrado(repositorio, cifrador),
+    },
+  ],
+})
+export class EmissaoModule {}
