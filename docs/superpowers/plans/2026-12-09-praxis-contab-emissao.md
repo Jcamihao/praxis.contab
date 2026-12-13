@@ -160,6 +160,7 @@ Tudo em `backend/src/emissao/`:
 - A resposta nunca traz certificado nem XML bruto da DPS; documentos saem só na Tarefa 7.
 
 - [ ] **Step 1:** Specs de controller: sem `Idempotency-Key` → 400; mesma chave duas vezes → 202 e mesmo `pedidoId`; certificado vencido ou ausente → erro antes de criar pedido e sem consumir número; pedido de outro escritório → 404; CSRF e módulo exigidos como nas rotas da conferência.
+- [ ] **Dívida da Tarefa 2:** `LeitorCliente` (porta criada na Tarefa 2) hoje é implementado por `infra/persistencia/leitor-cliente-prisma.ts`, que lê a tabela `Cliente` direto pelo Prisma (fura a fronteira com `conferencia`). Nesta tarefa, trocar por `infra/conferencia/leitor-cliente-conferencia.ts` sobre a interface pública de `conferencia`, apagar o adaptador Prisma e manter `CertificadosController` funcionando.
 - [ ] **Step 2:** Spec do adaptador de clientes: lê só pela interface pública de `conferencia`, e `camadas.spec.ts` e `verificarFronteiras` continuam verdes.
 - [ ] **Step 3:** Implementar rotas, a tradução de `ErroDominio` para status HTTP em um único filtro de `http/`, e o cálculo pré-emissão. Documentar as rotas em `docs/contrato-api.md`.
 - [ ] **Step 4:** Mutantes: aceitar pedido sem checar escritório, consumir número antes de validar certificado. Commit.

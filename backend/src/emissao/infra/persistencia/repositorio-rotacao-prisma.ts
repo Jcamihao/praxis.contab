@@ -28,11 +28,15 @@ export class RepositorioRotacaoPrisma implements RepositorioRotacao {
 
   async trocarChave(
     id: string,
-    idChaveEsperada: string,
+    esperada: { idChave: string; dekCifrada: Buffer },
     nova: { idChave: string; dekCifrada: Buffer },
   ): Promise<boolean> {
     const resultado = await this.admin.emissaoCertificado.updateMany({
-      where: { id, idChave: idChaveEsperada },
+      where: {
+        id,
+        idChave: esperada.idChave,
+        dekCifrada: Uint8Array.from(esperada.dekCifrada),
+      },
       data: {
         idChave: nova.idChave,
         dekCifrada: Uint8Array.from(nova.dekCifrada),

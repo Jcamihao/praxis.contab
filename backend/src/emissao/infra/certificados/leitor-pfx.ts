@@ -39,6 +39,7 @@ function extrair(pfx: Buffer, senha: string): DadosCertificado {
   };
 }
 
+// O certificado do titular e o que casa com a chave privada; o PFX pode trazer certificados de AC antes dele.
 function primeiroCertificado(
   pfx: Buffer,
   senha: string,
@@ -46,14 +47,37 @@ function primeiroCertificado(
   try {
     const asn1 = forge.asn1.fromDer(pfx.toString('binary'));
     const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, senha);
-    const bolsas = p12.getBags({ bagType: forge.pki.oids.certBag });
-    const cert = bolsas[forge.pki.oids.certBag]?.[0]?.cert;
+    const modulos = modulosDasChaves(p12);
+    const certificados = p12.getBags({ bagType: forge.pki.oids.certBag })[
+      forge.pki.oids.certBag
+    ];
+    const cert = certificados?.find((bolsa) =>
+      modulos.has(moduloDe(bolsa.cert?.publicKey)),
+    )?.cert;
     if (cert === undefined) throw new CertificadoInvalido();
     return cert;
   } catch {
     // Mensagem do node-forge nunca sai: pode citar senha ou trecho do arquivo.
     throw new CertificadoInvalido();
   }
+}
+
+function modulosDasChaves(p12: forge.pkcs12.Pkcs12Pfx): Set<string> {
+  const tipos = [forge.pki.oids.keyBag, forge.pki.oids.pkcs8ShroudedKeyBag];
+  const modulos = new Set<string>();
+  for (const tipo of tipos) {
+    for (const bolsa of p12.getBags({ bagType: tipo })[tipo] ?? []) {
+      const modulo = moduloDe(bolsa.key);
+      if (modulo !== '') modulos.add(modulo);
+    }
+  }
+  return modulos;
+}
+
+function moduloDe(chave: unknown): string {
+  const n = (chave as { n?: { toString(base: number): string } } | undefined)
+    ?.n;
+  return n === undefined ? '' : n.toString(16);
 }
 
 function cnpjDoOtherName(

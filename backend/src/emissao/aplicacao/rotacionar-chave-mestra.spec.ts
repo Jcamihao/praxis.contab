@@ -176,4 +176,31 @@ describe('RotacionarChaveMestra (Postgres real)', () => {
     expect(material.pfx.equals(pfxB)).toBe(true);
     material.limpar();
   });
+
+  it('recadastro concorrente no meio da rotacao nao e sobrescrito (DEK nova e preservada)', async () => {
+    const e = await criarEscritorioComCliente(CNPJ);
+    await gravar(e.id, e.clienteId, 'Antigo LTDA');
+    let recadastrado: Buffer | undefined;
+    const deComRecadastro: ProvedorChaveMestra = {
+      idChave: antiga.idChave,
+      cifrar: (dek) => antiga.cifrar(dek),
+      decifrar: async (dekCifrada) => {
+        recadastrado ??= await gravar(e.id, e.clienteId, 'Novo LTDA');
+        return antiga.decifrar(dekCifrada);
+      },
+    };
+
+    const resultado = await rotacao([e.id]).executar({
+      de: deComRecadastro,
+      para: nova,
+    });
+
+    expect(resultado.recifrados).toBe(0);
+    const material = await new CofreCertificadosCifrado(
+      repositorio,
+      new CifradorEnvelope(antiga),
+    ).abrir(e.id, e.clienteId);
+    expect(material.pfx.equals(recadastrado!)).toBe(true);
+    material.limpar();
+  });
 });

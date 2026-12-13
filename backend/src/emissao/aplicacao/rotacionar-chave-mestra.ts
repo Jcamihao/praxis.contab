@@ -4,7 +4,7 @@ import type { RepositorioRotacao } from '../dominio/portas/repositorio-rotacao';
 export type ResultadoRotacao = { recifrados: number };
 
 // Recifra so a DEK de cada certificado. segredoCifrado, iv e tag ficam intactos.
-// Uma escrita por certificado, condicional ao idChave lido: reexecutar pula o que ja foi trocado.
+// Uma escrita por certificado, condicional ao idChave e a DEK lidos: reexecutar pula o que ja foi trocado.
 export class RotacionarChaveMestra {
   constructor(private readonly repositorio: RepositorioRotacao) {}
 
@@ -20,7 +20,7 @@ export class RotacionarChaveMestra {
         const dekNova = await entrada.para.cifrar(dek);
         const trocou = await this.repositorio.trocarChave(
           certificado.id,
-          certificado.idChave,
+          { idChave: certificado.idChave, dekCifrada: certificado.dekCifrada },
           { idChave: entrada.para.idChave, dekCifrada: dekNova },
         );
         if (trocou) recifrados += 1;

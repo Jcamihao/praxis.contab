@@ -74,4 +74,20 @@ describe('LeitorPfx', () => {
       CertificadoInvalido,
     );
   });
+
+  it('escolhe o certificado do titular mesmo com certificado de AC antes na lista', async () => {
+    const pfx = gerarPfx({ senha: SENHA, cnpj: CNPJ, cadeiaAntes: true });
+
+    const dados = await leitor.ler(pfx, SENHA);
+
+    expect(dados.cnpjTitular).toBe(CNPJ);
+  });
+
+  it('PFX sem chave privada vira CertificadoInvalido', async () => {
+    const pfx = gerarPfx({ senha: SENHA, cnpj: CNPJ, semChave: true });
+
+    await expect(leitor.ler(pfx, SENHA)).rejects.toBeInstanceOf(
+      CertificadoInvalido,
+    );
+  });
 });

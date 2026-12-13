@@ -7,10 +7,11 @@ export type ChaveDoCertificado = {
 
 export interface RepositorioRotacao {
   listarChaves(): Promise<ChaveDoCertificado[]>;
-  // Grava so idChave e dekCifrada, e so se a chave ainda for `idChaveEsperada`. Devolve false se mudou.
+  // Grava so idChave e dekCifrada, e so se a linha ainda tiver a chave e a DEK lidas (recadastro
+  // concorrente troca a DEK: sobrescrever perderia o certificado novo). Devolve false se mudou.
   trocarChave(
     id: string,
-    idChaveEsperada: string,
+    esperada: { idChave: string; dekCifrada: Buffer },
     nova: { idChave: string; dekCifrada: Buffer },
   ): Promise<boolean>;
 }
