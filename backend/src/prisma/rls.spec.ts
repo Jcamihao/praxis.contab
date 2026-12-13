@@ -39,6 +39,15 @@ const TODAS_AS_TABELAS = [
   'ConferenciaItem',
 ];
 
+// Tabelas do modulo emissao: mesmas garantias (RLS ENABLE+FORCE, policy por escritorio). Isolamento: emissao-rls.spec.ts.
+const TABELAS_EMISSAO = [
+  'EmissaoCertificado',
+  'EmissaoSequencia',
+  'EmissaoPedido',
+  'EmissaoDocumento',
+];
+const TABELAS_COM_RLS = [...TODAS_AS_TABELAS, ...TABELAS_EMISSAO];
+
 // Leitura por tabela: devolve o escritorioId de cada linha visivel (Escritorio: o proprio id).
 const LEITURA: Record<
   string,
@@ -434,6 +443,10 @@ describe('RLS por escritorio (praxis_app, sujeito a FORCE RLS)', () => {
         Conferencia: ['INSERT', 'SELECT', 'UPDATE'],
         Documento: ['INSERT', 'SELECT', 'UPDATE'],
         ConferenciaItem: ['INSERT', 'SELECT'],
+        EmissaoCertificado: ['INSERT', 'SELECT', 'UPDATE'],
+        EmissaoSequencia: ['INSERT', 'SELECT', 'UPDATE'],
+        EmissaoPedido: ['INSERT', 'SELECT', 'UPDATE'],
+        EmissaoDocumento: ['INSERT', 'SELECT'],
       };
       const linhas = await app.$queryRaw<{ tabela: string; priv: string }[]>`
         SELECT c.relname::text AS tabela, p.priv
@@ -566,9 +579,9 @@ describe('RLS por escritorio (praxis_app, sujeito a FORCE RLS)', () => {
         SELECT c.relname::text AS tabela, c.relrowsecurity AS ativo, c.relforcerowsecurity AS forcado
         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
         WHERE n.nspname = 'public' AND c.relkind = 'r'
-          AND c.relname IN (${Prisma.join(TODAS_AS_TABELAS)})`;
+          AND c.relname IN (${Prisma.join(TABELAS_COM_RLS)})`;
       expect(linhas.map((l) => l.tabela).sort()).toEqual(
-        [...TODAS_AS_TABELAS].sort(),
+        [...TABELAS_COM_RLS].sort(),
       );
       for (const l of linhas) {
         expect({
@@ -588,7 +601,7 @@ describe('RLS por escritorio (praxis_app, sujeito a FORCE RLS)', () => {
         SELECT tablename::text AS tabela, policyname::text AS nome FROM pg_policies
         WHERE schemaname = 'public' AND policyname = 'escritorio_proprio'`;
       expect(politicas.map((p) => p.tabela).sort()).toEqual(
-        [...TODAS_AS_TABELAS].sort(),
+        [...TABELAS_COM_RLS].sort(),
       );
     });
 

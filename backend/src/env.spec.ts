@@ -85,4 +85,42 @@ describe('validarEnv', () => {
       validarEnv({ ...ambienteValido, CORS_ORIGIN: 'nao-e-url' }),
     ).toThrow(/CORS_ORIGIN/);
   });
+
+  it('EMISSAO_CHAVE_MESTRA e opcional: ausente nao derruba e fica undefined', () => {
+    expect(
+      validarEnv({ ...ambienteValido }).EMISSAO_CHAVE_MESTRA,
+    ).toBeUndefined();
+  });
+
+  it('EMISSAO_CHAVE_MESTRA aceita base64 de 32 bytes', () => {
+    const chave = Buffer.alloc(32, 7).toString('base64');
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_CHAVE_MESTRA: chave })
+        .EMISSAO_CHAVE_MESTRA,
+    ).toBe(chave);
+  });
+
+  it('EMISSAO_CHAVE_MESTRA com tamanho errado falha citando so o nome', () => {
+    const chave = Buffer.alloc(16, 7).toString('base64');
+    let mensagem = '';
+    try {
+      validarEnv({ ...ambienteValido, EMISSAO_CHAVE_MESTRA: chave });
+    } catch (erro) {
+      mensagem = (erro as Error).message;
+    }
+    expect(mensagem).toMatch(/EMISSAO_CHAVE_MESTRA/);
+    expect(mensagem).not.toContain(chave);
+  });
+
+  it('EMISSAO_CHAVE_MESTRA que nao e base64 falha sem mostrar o valor', () => {
+    const invalida = 'nao-e-base64!!';
+    let mensagem = '';
+    try {
+      validarEnv({ ...ambienteValido, EMISSAO_CHAVE_MESTRA: invalida });
+    } catch (erro) {
+      mensagem = (erro as Error).message;
+    }
+    expect(mensagem).toMatch(/EMISSAO_CHAVE_MESTRA/);
+    expect(mensagem).not.toContain(invalida);
+  });
 });
