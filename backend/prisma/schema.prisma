@@ -28,6 +28,10 @@ model Escritorio {
   conferencias Conferencia[]
   documentos   Documento[]
   itens        ConferenciaItem[]
+  emissaoCertificados EmissaoCertificado[]
+  emissaoSequencias   EmissaoSequencia[]
+  emissaoPedidos      EmissaoPedido[]
+  emissaoDocumentos   EmissaoDocumento[]
 }
 
 // E-mail unico global e minusculo (CHECK na migration). Login le por comLogin (policy usuario_login).
@@ -139,4 +143,74 @@ model ConferenciaItem {
   escritorio     Escritorio  @relation(fields: [escritorioId], references: [id])
   conferencia    Conferencia @relation(fields: [conferenciaId, escritorioId], references: [id, escritorioId])
   documento      Documento   @relation(fields: [documentoId, escritorioId], references: [id, escritorioId])
+}
+
+// Modulo emissao (NFS-e nacional). clienteId e UUID simples, sem FK para outro modulo.
+// Segredos do certificado: dekCifrada/iv/tag/segredoCifrado (envelope, ver infra/chaves). Nunca em log.
+model EmissaoCertificado {
+  id               String     @id @default(uuid())
+  escritorioId     String
+  clienteId        String
+  cnpj             String
+  titular          String
+  validoDe         DateTime
+  validoAte        DateTime
+  impressaoDigital String
+  idChave          String
+  dekCifrada       Bytes
+  iv               Bytes
+  tag              Bytes
+  segredoCifrado   Bytes
+  criadoEm         DateTime   @default(now())
+  escritorio       Escritorio @relation(fields: [escritorioId], references: [id])
+
+  @@unique([escritorioId, clienteId])
+}
+
+// Ultimo numero de DPS usado por cliente e serie. Lido e atualizado na mesma transacao do pedido.
+model EmissaoSequencia {
+  escritorioId String
+  clienteId    String
+  serie        String
+  ultimoNumero BigInt     @default(0)
+  escritorio   Escritorio @relation(fields: [escritorioId], references: [id])
+
+  @@id([escritorioId, clienteId, serie])
+}
+
+// Pedido de emissao. Estados e transicoes ficam no dominio; o CHECK de estado esta na migration.
+model EmissaoPedido {
+  id                 String             @id @default(uuid())
+  escritorioId       String
+  clienteId          String
+  chaveIdempotencia  String
+  hashCorpo          String
+  estado             String
+  serie              String
+  numeroDps          BigInt
+  dados              Json
+  tentativas         Int                @default(0)
+  proximaTentativaEm DateTime?
+  bloqueadoAte       DateTime?
+  chaveAcesso        String?
+  motivos            String[]           @default([])
+  criadoEm           DateTime           @default(now())
+  atualizadoEm       DateTime           @updatedAt
+  escritorio         Escritorio         @relation(fields: [escritorioId], references: [id])
+  documentos         EmissaoDocumento[]
+
+  @@unique([escritorioId, chaveIdempotencia])
+  @@unique([id, escritorioId])
+}
+
+// XML autorizado ou PDF de um pedido. Sem DELETE: documento fiscal nao se apaga.
+model EmissaoDocumento {
+  id           String        @id @default(uuid())
+  escritorioId String
+  pedidoId     String
+  tipo         String
+  conteudo     Bytes
+  criadoEm     DateTime      @default(now())
+  escritorio   Escritorio    @relation(fields: [escritorioId], references: [id])
+  pedido       EmissaoPedido @relation(fields: [pedidoId, escritorioId], references: [id, escritorioId])
 }

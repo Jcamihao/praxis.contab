@@ -10,9 +10,13 @@ export interface Env {
   JWT_SECRET: string;
   CORS_ORIGIN: string;
   COOKIE_SECURE: boolean;
+  // Opcional: so o uso de certificado (modulo emissao) exige. Base64 de 32 bytes.
+  EMISSAO_CHAVE_MESTRA?: string;
 }
 
 const TAMANHO_MINIMO_JWT_SECRET = 32;
+const TAMANHO_CHAVE_MESTRA = 32;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
 function ehUrlPostgres(valor: string): boolean {
   return /^postgres(ql)?:\/\//.test(valor);
@@ -25,6 +29,15 @@ function ehUrlHttp(valor: string): boolean {
   } catch {
     return false;
   }
+}
+
+function ehChaveMestra(valor: string): boolean {
+  const bytes = Buffer.from(valor, 'base64');
+  return (
+    BASE64.test(valor) &&
+    bytes.toString('base64') === valor &&
+    bytes.length === TAMANHO_CHAVE_MESTRA
+  );
 }
 
 function ehPortaValida(valor: string): boolean {
@@ -81,6 +94,16 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     `precisa ter pelo menos ${TAMANHO_MINIMO_JWT_SECRET} caracteres`,
   );
 
+  const chaveMestraBruta = origem.EMISSAO_CHAVE_MESTRA;
+  let EMISSAO_CHAVE_MESTRA: string | undefined;
+  if (chaveMestraBruta !== undefined && chaveMestraBruta !== '') {
+    if (ehChaveMestra(chaveMestraBruta)) {
+      EMISSAO_CHAVE_MESTRA = chaveMestraBruta;
+    } else {
+      problemas.push('EMISSAO_CHAVE_MESTRA (precisa ser base64 de 32 bytes)');
+    }
+  }
+
   // Origem do front aceita no CSRF. Padrao de dev; em producao deve vir preenchida.
   const corsBruto = origem.CORS_ORIGIN;
   let CORS_ORIGIN = 'http://localhost:4200';
@@ -113,5 +136,6 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     JWT_SECRET,
     CORS_ORIGIN,
     COOKIE_SECURE,
+    EMISSAO_CHAVE_MESTRA,
   };
 }
