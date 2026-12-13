@@ -1,4 +1,4 @@
-import { ArgumentsHost, Catch, ExceptionFilter } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, Logger } from '@nestjs/common';
 import type { Response } from 'express';
 import { ErroDominio } from '../dominio/erros';
 
@@ -30,10 +30,14 @@ const INTERNO = {
 
 @Catch(ErroDominio)
 export class ErrosDominioFiltro implements ExceptionFilter {
+  private readonly log = new Logger('ErrosEmissao');
+
   catch(erro: ErroDominio, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     const resposta = RESPOSTAS[erro.codigo];
     if (resposta === undefined) {
+      // So o codigo do erro vai para o log: a mensagem pode citar dado sensivel.
+      this.log.error(`erro de dominio sem traducao: ${erro.codigo}`);
       res
         .status(INTERNO.status)
         .json({ codigo: INTERNO.codigo, mensagem: INTERNO.mensagem });

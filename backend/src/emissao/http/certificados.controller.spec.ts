@@ -1,5 +1,6 @@
 import { readdirSync } from 'fs';
 import { randomBytes } from 'crypto';
+import { connect } from 'net';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'http';
@@ -215,6 +216,43 @@ describe('API de certificado (HTTP)', () => {
       gerarPfx({ senha: SENHA, cnpj: CNPJ }),
     ).expect(404);
     expect(arquivosTemporarios()).toEqual([]);
+  });
+
+  it('aborto no meio do upload nao deixa arquivo temporario', async () => {
+    const e = await criarEscritorioComCliente(CNPJ);
+    const sessao = await entrar(http, e);
+    await app.listen(0, '127.0.0.1');
+    const { port } = (app.getHttpServer() as Server).address() as {
+      port: number;
+    };
+    const limite = '----aborto';
+    const parcial = Buffer.concat([
+      Buffer.from(
+        `--${limite}\r\nContent-Disposition: form-data; name="arquivo"; filename="a.pfx"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+      ),
+      randomBytes(2000),
+    ]);
+    const cabecalho = [
+      `POST /clientes/${e.clienteId}/certificado HTTP/1.1`,
+      'Host: 127.0.0.1',
+      `Origin: ${ORIGEM}`,
+      `Cookie: ${sessao.cookie}`,
+      `X-CSRF-Token: ${sessao.csrf}`,
+      `Content-Type: multipart/form-data; boundary=${limite}`,
+      'Content-Length: 100000',
+      '\r\n',
+    ].join('\r\n');
+
+    const socket = connect(port, '127.0.0.1');
+    await new Promise<void>((resolve) => socket.on('connect', resolve));
+    socket.write(cabecalho);
+    socket.write(parcial);
+    await new Promise((r) => setTimeout(r, 300));
+    socket.destroy();
+    await new Promise((r) => setTimeout(r, 500));
+
+    expect(arquivosTemporarios()).toEqual([]);
+    expect(await linhaCrua(e.id, e.clienteId)).toBeNull();
   });
 
   it('sem chave mestra no ambiente: 503 CHAVE_MESTRA_AUSENTE e nada gravado', async () => {
