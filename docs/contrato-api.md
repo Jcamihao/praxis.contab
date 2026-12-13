@@ -49,6 +49,12 @@ Todos os códigos são `UPPER_SNAKE_CASE`, um estilo só.
 | 429 | `RATE_LIMIT` | tentativas demais (login: 5 por minuto por IP e e-mail; a 6a responde 429) |
 | 413 | `CORPO_GRANDE` | corpo JSON maior que o limite do servidor (100 kb). Não vale para o envio de arquivos |
 | 413 | `LIMITE_ARQUIVOS` | mais de 200 arquivos no envio inteiro. Erro do pedido todo: nenhum arquivo é processado |
+| 413 | `ARQUIVO_GRANDE` | certificado (PFX) maior que 512 KB no envio de certificado do cliente |
+| 422 | `CERTIFICADO_INVALIDO` | PFX corrompido ou senha errada no certificado do cliente. Nada é gravado |
+| 409 | `CERTIFICADO_VENCIDO` | certificado do cliente já vencido. Nada é gravado |
+| 422 | `CNPJ_DIFERENTE` | CNPJ do titular do certificado diferente do CNPJ do cliente. Nada é gravado |
+| 404 | `CERTIFICADO_NAO_CADASTRADO` | cliente existe, mas não tem certificado cadastrado (`GET`) |
+| 503 | `CHAVE_MESTRA_AUSENTE` | ambiente sem `EMISSAO_CHAVE_MESTRA`: não há como guardar certificado (o resto da API segue) |
 
 Erros de **arquivo** não são HTTP de erro. Arquivo que não serve (XML inválido, tipo fora do escopo, maior que 5 MB) entra na conferência como documento `rejeitado`, com `motivo` (ver abaixo). Erro de **item** e de **documento** também vem como estado dentro da resposta de consulta (ver "Estados").
 
@@ -140,6 +146,24 @@ Corpo:
 - Resposta `201`: o objeto criado, mesmo formato do item da listagem.
 - `400 VALIDACAO` se CNPJ não tiver 14 dígitos ou for inválido pelo dígito verificador.
 - CNPJ e XML nunca entram em log. Log só traz o id interno.
+
+## Certificado do cliente (módulo `emissao`)
+
+Exige o módulo `emissao` contratado (senão 403 `MODULO_NAO_CONTRATADO`). Cliente de outro escritório ou inexistente: 404 `NAO_ENCONTRADO`.
+
+### `POST /clientes/:clienteId/certificado`
+
+Envio `multipart/form-data`: campo `arquivo` (PFX/P12 A1, até 512 KB) e campo `senha`. Recadastrar substitui o anterior.
+
+Resposta `201` (só o resumo, nunca PFX, senha, chave privada ou envelope):
+
+```json
+{ "titular": "EMPRESA LTDA", "validoAte": "2027-12-31T23:59:59.000Z", "impressaoDigital": "hex de 64 caracteres" }
+```
+
+### `GET /clientes/:clienteId/certificado`
+
+Resposta `200` com o mesmo resumo. Sem certificado: 404 `CERTIFICADO_NAO_CADASTRADO`.
 
 ## Conferências
 

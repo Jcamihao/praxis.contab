@@ -4,13 +4,8 @@ import type { ProvedorChaveMestra } from '../../dominio/portas/provedor-chave-me
 
 // Envelope por certificado: DEK aleatoria (AES-256-GCM) cifra o texto; a DEK e cifrada pelo provedor.
 // AAD (escritorioId:clienteId) amarra o envelope ao dono: outro contexto nao decifra.
-export type EnvelopeCifrado = {
-  idChave: string;
-  dekCifrada: Buffer;
-  iv: Buffer;
-  tag: Buffer;
-  dados: Buffer;
-};
+import type { EnvelopeCifrado } from '../../dominio/envelope';
+export type { EnvelopeCifrado };
 
 const ALGORITMO = 'aes-256-gcm';
 const TAMANHO_DEK = 32;

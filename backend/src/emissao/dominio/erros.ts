@@ -35,3 +35,35 @@ export class EnvelopeInvalido extends ErroDominio {
     super('Envelope cifrado invalido ou adulterado');
   }
 }
+
+export class CertificadoInvalido extends ErroDominio {
+  readonly codigo = 'CERTIFICADO_INVALIDO';
+
+  constructor() {
+    super('Certificado inválido: arquivo corrompido ou senha incorreta');
+  }
+}
+
+export class CertificadoVencido extends ErroDominio {
+  readonly codigo = 'CERTIFICADO_VENCIDO';
+
+  constructor() {
+    super('Certificado vencido');
+  }
+}
+
+export class CnpjDoCertificadoDiferente extends ErroDominio {
+  readonly codigo = 'CNPJ_DIFERENTE';
+
+  constructor() {
+    super('O CNPJ do certificado não é o do cliente');
+  }
+}
+
+export class CertificadoNaoCadastrado extends ErroDominio {
+  readonly codigo = 'CERTIFICADO_NAO_CADASTRADO';
+
+  constructor() {
+    super('Certificado não cadastrado para este cliente');
+  }
+}
