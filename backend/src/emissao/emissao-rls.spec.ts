@@ -109,6 +109,8 @@ const OPERACOES: Record<string, Operacoes> = {
 };
 
 const TABELAS = Object.keys(OPERACOES);
+// Sem GRANT de UPDATE: documento emitido nunca muda.
+const TABELAS_IMUTAVEIS = ['EmissaoDocumento'];
 
 function certificadoPara(escritorioId: string) {
   return {
@@ -214,10 +216,14 @@ describe('RLS por escritorio nas tabelas do modulo emissao (praxis_app)', () => 
   it.each(TABELAS)(
     '%s: UPDATE com contexto de A nao atinge linha de B',
     async (tabela) => {
-      const r = await tenantApp.comEscritorio(A.id, (tx) =>
+      const tentativa = tenantApp.comEscritorio(A.id, (tx) =>
         OPERACOES[tabela].atualizar(tx, B),
       );
-      expect(r.count).toBe(0);
+      if (TABELAS_IMUTAVEIS.includes(tabela)) {
+        await expect(tentativa).rejects.toThrow(/permission denied/i);
+        return;
+      }
+      expect((await tentativa).count).toBe(0);
     },
   );
 
