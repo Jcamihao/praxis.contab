@@ -168,4 +168,35 @@ describe('camadas do modulo emissao', () => {
 
     expect(violacoes).toEqual([]);
   });
+
+  it.each([
+    ['import type', "import type { X } from '../infra/x';"],
+    ['import de efeito colateral', "import '../infra/x';"],
+    ['export from', "export * from '../infra/x';"],
+    ['import dinamico', "const m = await import('../infra/x');"],
+    ['require', "const m = require('../infra/x');"],
+    ['import = require', "import m = require('../infra/x');"],
+    ['atalho src/', "import { X } from 'src/emissao/infra/x';"],
+    ['aspas duplas', 'import { X } from "../infra/x";'],
+    ['crase', 'const m = require(`../infra/x`);'],
+    ['multilinha', "import {\n  X,\n  Y,\n} from '../infra/x';"],
+  ])('dominio: %s para infra e acusado', (_nome, conteudo) => {
+    const violacoes = verificarCamadas([
+      { caminho: 'emissao/dominio/a.ts', conteudo },
+    ]);
+
+    expect(violacoes).toHaveLength(1);
+  });
+
+  it('aplicacao: atalho src/ para infra e require de crypto sao acusados', () => {
+    const violacoes = verificarCamadas([
+      {
+        caminho: 'emissao/aplicacao/caso.ts',
+        conteudo:
+          "import { X } from 'src/emissao/infra/x';\nconst c = require('crypto');",
+      },
+    ]);
+
+    expect(violacoes).toHaveLength(2);
+  });
 });

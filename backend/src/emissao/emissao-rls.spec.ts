@@ -246,4 +246,35 @@ describe('RLS por escritorio nas tabelas do modulo emissao (praxis_app)', () => 
       ).rejects.toThrow(/row-level security/i);
     },
   );
+
+  it('catalogo: RLS ENABLE + FORCE e policy com USING e WITH CHECK explicitos nas 4 tabelas', async () => {
+    const tabelas = await owner.$queryRaw<
+      { tabela: string; ativo: boolean; forcado: boolean }[]
+    >`
+      SELECT c.relname::text AS tabela, c.relrowsecurity AS ativo, c.relforcerowsecurity AS forcado
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relkind = 'r'
+        AND c.relname IN (${Prisma.join(TABELAS)})`;
+    expect(tabelas.map((t) => t.tabela).sort()).toEqual([...TABELAS].sort());
+    for (const t of tabelas) {
+      expect({ ...t }).toEqual({
+        tabela: t.tabela,
+        ativo: true,
+        forcado: true,
+      });
+    }
+
+    const politicas = await owner.$queryRaw<
+      { tabela: string; usando: string | null; check: string | null }[]
+    >`
+      SELECT tablename::text AS tabela, qual AS usando, with_check AS check
+      FROM pg_policies
+      WHERE schemaname = 'public' AND policyname = 'escritorio_proprio'
+        AND tablename IN (${Prisma.join(TABELAS)})`;
+    expect(politicas.map((p) => p.tabela).sort()).toEqual([...TABELAS].sort());
+    for (const p of politicas) {
+      expect(p.usando).toContain('app.current_escritorio_id');
+      expect(p.check).toContain('app.current_escritorio_id');
+    }
+  });
 });
