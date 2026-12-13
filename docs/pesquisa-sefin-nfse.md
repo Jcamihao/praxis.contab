@@ -172,6 +172,26 @@ Ensaios feitos:
 - Alternativa se algum pacote voltar a ter alerta alto: subprocesso `openssl pkcs12 -legacy` (leitura de PFX) e `xmllint --schema` (XSD). Risco: o `openssl` do sistema pode não ter o provedor legado; a senha e a chave passam por processo filho (argumentos visíveis em `ps`: usar `-passin fd:N` ou `stdin`, nunca `pass:`) e por arquivo temporário. Pior que a biblioteca em memória para a chave; só como plano B.
 - Pacotes de XSD a embutir: `esquemas-xsd-v1.02-20261208.zip` (DPS, NFSe, pedRegEvento, evento e tipos), de `https://www.gov.br/nfse/pt-br/biblioteca/documentacao-tecnica/documentacao-atual/esquemas-xsd-v1.02-20261208.zip`. Não embutir ainda: confirmar a licença/uso e o hash do arquivo ao copiar para o repositório.
 
+## Referência de terceiro: emissor-nfse-nacional (MIT)
+
+Repositório `github.com/gabrielbuzziv/emissor-nfse-nacional` (licença MIT, lido em 2026-12-13, commit mais recente de 2026-11-17). Emissor de NFS-e direto na Sefin, em Cloudflare Worker e contêiner Node. Decisão do dono: não usar o código; portar a abordagem para o praxis.contab, reescrevendo do zero na nossa arquitetura. Se algum trecho for copiado um dia, o aviso de copyright MIT entra no arquivo.
+
+Estado de tudo abaixo: `indício de terceiro`. Não é fonte oficial. Só vira `verificado` depois de ensaio em produção restrita. O repositório afirma ter emitido em produção para ME/EPP no Simples; MEI não foi testado em produção por ele.
+
+| Item | O que o emissor faz | Efeito para nós |
+|---|---|---|
+| Assinatura | RSA-SHA256, digest SHA-256, canonicalização C14N 2001 inclusiva (`REC-xml-c14n-20010315`), transforms `enveloped-signature` e C14N. Assina o elemento `infDPS` pelo atributo `Id` (`URI="#Id"`). `KeyInfo` com `X509Certificate`. | Responde ao ponto 2.2: tentar SHA-256 primeiro. |
+| Posição da `Signature` | Filha da raiz `DPS`, logo depois de `infDPS` (antes do fecho da raiz). | Bate com o XSD `TCDPS` e contradiz a planilha Anexo I. |
+| Hosts | Produção `sefin.nfse.gov.br` e `adn.nfse.gov.br`; restrita `sefin.producaorestrita.nfse.gov.br` e `adn.producaorestrita.nfse.gov.br`. | Mesmo que a pesquisa oficial. |
+| Caminhos | `/SefinNacional/dps/{idDps}`, `/SefinNacional/nfse/{chave}`, evento em `/nfse/{chave}/eventos`, DANFSe em `adn` `/danfse/{chave}`. | Confirmar o prefixo `/SefinNacional` contra o `/v2` do layout 1.02. |
+| Número da DPS | Contador que nunca se repete; em E0014 (número já usado) avança para o próximo. | Igual à nossa regra de número nunca reutilizado. |
+| Campos da DPS | `dhEmi` um minuto antes do relógio, horário de Brasília (evita E0008); série de 1 a 49999 (E0010); `tpEmit=1`; `cLocPrestacao` igual ao município do prestador. | Usar na Tarefa 3. |
+| Leiaute | XSDs 1.01; na restrita já monta `finNFSe=0` e `cNBS` antes da descrição (NT 009). | Nós seguimos 1.02. |
+| Rejeições | Tabela de códigos E0xxx por município, regime, serviço e tomador (`docs/rejeicoes.md`). | Base para o `classificador-erros` da Tarefa 4: mapear código para REJEITADA com motivo. |
+| Fora do escopo dele | IBS/CBS, retenção, regime especial, endereço do tomador no Brasil, obra, evento, 13 códigos de obra e 19 de evento. | Nosso plano também deixa fora na primeira entrega. |
+
+Divergências deliberadas do nosso lado: assinatura com `xml-crypto` e conferência com `xmllint` (ele monta a assinatura à mão com `createSign`); fila no Postgres e consulta antes de reenviar (ele grava o estado `unknown` e consulta `/dps/{id}`, mesma ideia); certificado em envelope AES-256-GCM no banco (ele guarda em segredo da Cloudflare).
+
 ## Perguntas para o dono
 
 1. Layout: emitir só em 1.02 (Ambiente 2, `/v2`) e ignorar o 1.01? Recomendação: só 1.02.
