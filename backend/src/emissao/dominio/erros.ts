@@ -60,6 +60,34 @@ export class CnpjDoCertificadoDiferente extends ErroDominio {
   }
 }
 
+export class SefinIndisponivel extends ErroDominio {
+  readonly codigo = 'SEFIN_INDISPONIVEL';
+
+  constructor() {
+    super('Sefin indisponivel no momento: tente de novo depois');
+  }
+}
+
+export class CaSefinInvalida extends ErroDominio {
+  readonly codigo = 'CA_SEFIN_INVALIDA';
+
+  constructor() {
+    super(
+      'Variavel EMISSAO_SEFIN_CA aponta para arquivo ilegivel ou sem certificado PEM',
+    );
+  }
+}
+
+export class SefinNaoConfigurada extends ErroDominio {
+  readonly codigo = 'SEFIN_NAO_CONFIGURADA';
+
+  constructor() {
+    super(
+      'Variavel EMISSAO_SEFIN_URL ausente: nao e possivel falar com a Sefin',
+    );
+  }
+}
+
 export class AssinaturaFalhou extends ErroDominio {
   readonly codigo = 'ASSINATURA_FALHOU';
 

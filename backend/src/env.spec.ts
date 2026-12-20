@@ -132,3 +132,47 @@ describe('validarEnv', () => {
     ).toThrow(/EMISSAO_CHAVE_MESTRA/);
   });
 });
+
+describe('EMISSAO_SEFIN_URL', () => {
+  it('e opcional: ausente fica undefined', () => {
+    expect(validarEnv({ ...ambienteValido }).EMISSAO_SEFIN_URL).toBeUndefined();
+  });
+
+  it('aceita https', () => {
+    expect(
+      validarEnv({
+        ...ambienteValido,
+        EMISSAO_SEFIN_URL: 'https://sefin.example.test',
+      }).EMISSAO_SEFIN_URL,
+    ).toBe('https://sefin.example.test');
+  });
+
+  it('http falha citando so o nome da variavel', () => {
+    const valor = 'http://segredo.example.test/caminho';
+    let mensagem = '';
+    try {
+      validarEnv({ ...ambienteValido, EMISSAO_SEFIN_URL: valor });
+    } catch (erro) {
+      mensagem = (erro as Error).message;
+    }
+    expect(mensagem).toMatch(/EMISSAO_SEFIN_URL/);
+    expect(mensagem).not.toContain(valor);
+  });
+});
+
+describe('EMISSAO_SEFIN_CA', () => {
+  it('e opcional: ausente ou vazia fica undefined', () => {
+    expect(validarEnv({ ...ambienteValido }).EMISSAO_SEFIN_CA).toBeUndefined();
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_SEFIN_CA: '  ' })
+        .EMISSAO_SEFIN_CA,
+    ).toBeUndefined();
+  });
+
+  it('devolve o caminho sem espacos nas pontas', () => {
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_SEFIN_CA: ' /etc/ca.pem ' })
+        .EMISSAO_SEFIN_CA,
+    ).toBe('/etc/ca.pem');
+  });
+});
