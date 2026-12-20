@@ -4,22 +4,27 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 ## Ponto de retomada imediato (atualizado em 2026-12-20)
 
-- **Branch:** `develop` (merge `4fb8f16`), sem branch de trabalho aberta. Remoto: `origin/develop` ainda no `9f9e774`; nada desta sessão foi enviado (sem push). `feat/emissao-dps-xsd-assinatura` existe só local, já mergeada.
+- **Branch:** `develop` (merge `39f8767`), sem branch de trabalho aberta. Remoto: `origin/develop` ainda no `9f9e774`; nada desta sessão foi enviado (sem push). As branches `feat/emissao-dps-xsd-assinatura` e `feat/emissao-cliente-sefin` existem só local, já mergeadas.
 - **Divisão de trabalho (dono, 2026-12-20):** eu faço só o backend. O front será feito depois pelo Claude Code Design, em **Angular**, a partir de `docs/PROMPT-TELAS.md`. Toda task que exija algo no front atualiza esse arquivo (seção da tela, changelog e data).
-- **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 3 prontas em `develop`.
+- **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 4 prontas em `develop`.
   - T1 fundação e T2 cofre de certificados A1: ver seção 6.
-  - **T3 (2026-12-20):** `MontadorDpsNacional` (leiaute 1.02), `ValidadorXsdNacional` (xmllint-wasm contra `backend/vendor/xsd-sefin/1.02`, que vem da Sefin com hash em `FONTE.md`) e `AssinadorXmlDsig` (xml-crypto). Portas: `MontadorDps`, `ValidadorXsd` (assíncrono), `AssinadorXml`. Rejeita DOCTYPE, comentário, CDATA e mais de um `infDPS` antes de abrir o cofre.
-  - Verde (conferido pelo agente principal, 2026-12-20): assinador 20, leitor-pfx 8, camadas 18, validador 6; `tsc --noEmit`, eslint e prettier limpos; `nest build` ok antes do assinador (o validador no `dist` achou o `vendor/` depois do fix `8c5876a`). Suíte inteira não rodada.
-- **Próximo passo:** Tarefa 4 do plano, cliente da Sefin (porta `ClienteSefin`, HTTP com mTLS, classificador de erros, disjuntor próprio, Sefin falsa nos testes). Branch `feat/emissao-cliente-sefin`. **Bloqueio parcial:** nomes dos campos JSON, URL base da API, códigos HTTP e limite de taxa estão `não verificado` (`docs/pesquisa-sefin-nfse.md` seções 1 e 3); decisão do dono pendente. A conferência do CNPJ do certificado contra o do prestador fica para a tarefa de solicitar emissão (aplicação), não para a Tarefa 4.
-- **NÃO verificado / riscos novos da T3:**
-  - Algoritmos da assinatura (`rsa-sha256`, `sha256`, `exc-c14n`) são **provisórios** (decisão do dono, 2026-12-20): fontes oficiais divergem (`docs/pesquisa-sefin-nfse.md` 2.2). Isolados em `ConfigAssinatura`. Só um envio real na produção restrita, com certificado A1 de verdade, confirma.
-  - Caminho da `Signature`: Anexo I e XSD divergem; foi seguido o XSD (irmã de `infDPS`). Sem teste real.
-  - Campos da DPS sem valor em `DadosDps` usam o menor valor válido do XSD (`indDest=0`, `finNFSe=0`, `regEspTrib=0`, `tribISSQN=1`, `tpRetISSQN=1`, `IBSCBS` omitido; MEI=2 e SN=3 em `opSimpNac`). A confirmar na restrita.
+  - **T3 (2026-12-20):** `MontadorDpsNacional` (leiaute 1.02), `ValidadorXsdNacional` (xmllint-wasm contra `backend/vendor/xsd-sefin/1.02`, hash em `FONTE.md`) e `AssinadorXmlDsig` (xml-crypto). Portas `MontadorDps`, `ValidadorXsd` (assíncrono), `AssinadorXml`. Rejeita DOCTYPE, comentário, CDATA e mais de um `infDPS` antes de abrir o cofre.
+  - **T4 (2026-12-20):** porta `ClienteSefin` (`enviarDps`, `consultarPorDps`, `enviarEvento(chaveAcesso, xmlAssinado, c)`; a ordem difere do plano). Implementação em `backend/src/emissao/infra/sefin/`: `CanalMtls` (Agent novo por chamada, material do cofre sempre limpo), classificador (timeout/5xx/ilegível = `INCERTA`, nunca `REJEITADA`; 429 respeita `Retry-After` sem abrir o disjuntor; 401/403 = `REJEITADA` com `ACESSO_NEGADO`), disjuntor próprio, `protocolo-sefin.ts` (único lugar com campos e caminhos do fio). Variáveis: `EMISSAO_SEFIN_URL` (https) e `EMISSAO_SEFIN_CA` (caminho de PEM com as ACs). Sem a URL, `ClienteSefinNaoConfigurado` falha só no uso. Sefin falsa HTTPS em `backend/test/sefin-falsa.ts`. Revisado por sonnet (7 defeitos corrigidos).
+  - Verde (conferido pelo agente principal, 2026-12-20): assinador 20, validador 6, leitor-pfx 8, protocolo 31, classificador 24, disjuntor 8, cliente 29 (15 execuções seguidas sem falha), ler-ca 3, env 19, camadas 18; `tsc --noEmit`, eslint, prettier e `nest build` limpos; import do `dist` ok. Suíte inteira não rodada.
+- **Próximo passo:** Tarefa 5 do plano (solicitar emissão, camada de aplicação). Nela entra a conferência do CNPJ do certificado contra o do prestador da DPS. Abrir `feat/emissao-<nome>` a partir da `develop`.
+- **NÃO verificado / riscos novos (T3 e T4):**
+  - Algoritmos da assinatura (`rsa-sha256`, `sha256`, `exc-c14n`) são **provisórios** (decisão do dono, 2026-12-20): fontes oficiais divergem (`docs/pesquisa-sefin-nfse.md` 2.2). Isolados em `ConfigAssinatura`.
+  - Todo o fio da Sefin (nomes dos campos JSON, caminhos, códigos HTTP, limite de taxa, URL base, versão de leiaute aceita na restrita) é suposição isolada em `protocolo-sefin.ts` e `classificador-erros.ts`. Só um envio real na produção restrita, com certificado A1 de verdade, confirma.
+  - Cadeia ICP-Brasil: sem `EMISSAO_SEFIN_CA` vale o repositório padrão do Node, que pode não ter as ACs; a conexão falha de forma segura.
+  - Caminho da `Signature`: Anexo I e XSD divergem; seguido o XSD (irmã de `infDPS`).
+  - Campos da DPS sem valor em `DadosDps` usam o menor valor válido do XSD (`indDest=0`, `finNFSe=0`, `regEspTrib=0`, `tribISSQN=1`, `tpRetISSQN=1`, `IBSCBS` omitido; MEI=2 e SN=3 em `opSimpNac`).
   - Chave PEM e senha ficam no heap até o GC (string não se zera); só o PFX é zerado. Limitação aceita.
+  - Testes de rede usam timeout real de 300 ms: podem ficar instáveis em máquina carregada.
+  - `canal-mtls.ts` não tem spec próprio (coberto pelo cliente) e o provider do módulo não tem teste de boot do Nest.
   - Release 4 da NT 009 (prevista para 2026-12-24) pode trocar o pacote de XSD; revalidar `backend/vendor/xsd-sefin`.
   - Deploy: `backend/vendor/` precisa ir junto do `dist`. Não há Dockerfile do backend neste repositório.
   - `graphify-out/` está sem rastreio (decisão do dono: ignorar ou commitar).
-- **Máquina:** este handoff abaixo (seções 2 a 6) é anterior à Fase 2 e está parcialmente desatualizado (diz `develop` sem remoto e para na Tarefa 7b); vale o que está neste bloco.
+- **Aviso:** as seções 2 a 6 abaixo são anteriores à Fase 2 e estão parcialmente desatualizadas (dizem `develop` sem remoto e param na Tarefa 7b); vale o que está neste bloco.
 
 ## 1. Projeto
 
