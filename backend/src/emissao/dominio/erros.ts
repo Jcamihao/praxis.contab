@@ -60,6 +60,14 @@ export class CnpjDoCertificadoDiferente extends ErroDominio {
   }
 }
 
+export class AssinaturaFalhou extends ErroDominio {
+  readonly codigo = 'ASSINATURA_FALHOU';
+
+  constructor() {
+    super('Falha ao assinar a DPS');
+  }
+}
+
 export class CertificadoNaoCadastrado extends ErroDominio {
   readonly codigo = 'CERTIFICADO_NAO_CADASTRADO';
 
