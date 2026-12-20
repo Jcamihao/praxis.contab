@@ -29,11 +29,15 @@ export function validarCertificado(
   cnpjCliente: string,
   agora: Date,
 ): void {
-  if (dados.validoAte.getTime() <= agora.getTime()) {
-    throw new CertificadoVencido();
-  }
+  exigirVigente(dados.validoAte, agora);
   if (dados.cnpjTitular !== cnpjCliente) {
     throw new CnpjDoCertificadoDiferente();
+  }
+}
+
+export function exigirVigente(validoAte: Date, agora: Date): void {
+  if (validoAte.getTime() <= agora.getTime()) {
+    throw new CertificadoVencido();
   }
 }
 
