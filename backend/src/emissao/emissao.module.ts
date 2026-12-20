@@ -12,6 +12,8 @@ import {
 } from './infra/certificados/cofre-certificados';
 import { LeitorPfx } from './infra/certificados/leitor-pfx';
 import { AssinadorXmlDsig } from './infra/dps/assinador-xmldsig';
+import { ClienteSefinHttp } from './infra/sefin/cliente-sefin-http';
+import { ClienteSefinNaoConfigurado } from './infra/sefin/cliente-sefin-nao-configurado';
 import { MontadorDpsNacional } from './infra/dps/montador-dps-nacional';
 import { ValidadorXsdNacional } from './infra/dps/validador-xsd-nacional';
 import { LeitorClientePrisma } from './infra/persistencia/leitor-cliente-prisma';
@@ -20,6 +22,7 @@ import { CertificadosController } from './http/certificados.controller';
 import {
   ASSINADOR_XML,
   CIFRADOR_SEGREDO,
+  CLIENTE_SEFIN,
   LEITOR_CERTIFICADO,
   LEITOR_CLIENTE,
   MONTADOR_DPS,
@@ -37,6 +40,7 @@ import type { Relogio } from './dominio/portas/relogio';
 import type { MontadorDps } from './dominio/portas/montador-dps';
 import type { ValidadorXsd } from './dominio/portas/validador-xsd';
 import type { AssinadorXml } from './dominio/portas/assinador-xml';
+import type { ClienteSefin } from './dominio/portas/cliente-sefin';
 
 // Unica composicao do modulo: liga as implementacoes as portas. Use cases so recebem dependencias pelo construtor.
 @Module({
@@ -116,6 +120,16 @@ import type { AssinadorXml } from './dominio/portas/assinador-xml';
       inject: [CofreCertificadosCifrado],
       useFactory: (cofre: CofreCertificados): AssinadorXml =>
         new AssinadorXmlDsig(cofre),
+    },
+    {
+      provide: CLIENTE_SEFIN,
+      inject: [CofreCertificadosCifrado],
+      useFactory: (cofre: CofreCertificados): ClienteSefin => {
+        const baseUrl = validarEnv().EMISSAO_SEFIN_URL;
+        return baseUrl === undefined
+          ? new ClienteSefinNaoConfigurado()
+          : new ClienteSefinHttp(cofre, { baseUrl });
+      },
     },
   ],
 })
