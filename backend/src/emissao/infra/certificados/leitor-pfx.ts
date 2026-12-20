@@ -24,7 +24,7 @@ export class LeitorPfx implements LeitorCertificado {
 }
 
 function extrair(pfx: Buffer, senha: string): DadosCertificado {
-  const certificado = primeiroCertificado(pfx, senha);
+  const { certificado } = abrirTitularPfx(pfx, senha);
   const cn = textoDo(certificado.subject.getField('CN') as CampoNome | null);
   const cnpj = cnpjDoOtherName(certificado) ?? cnpjDoCn(cn);
   if (cnpj === undefined || cn === undefined) {
@@ -39,39 +39,48 @@ function extrair(pfx: Buffer, senha: string): DadosCertificado {
   };
 }
 
+export type TitularPfx = {
+  certificado: forge.pki.Certificate;
+  chave: forge.pki.PrivateKey;
+};
+
 // O certificado do titular e o que casa com a chave privada; o PFX pode trazer certificados de AC antes dele.
-function primeiroCertificado(
-  pfx: Buffer,
-  senha: string,
-): forge.pki.Certificate {
+export function abrirTitularPfx(pfx: Buffer, senha: string): TitularPfx {
   try {
-    const asn1 = forge.asn1.fromDer(pfx.toString('binary'));
-    const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, senha);
-    const modulos = modulosDasChaves(p12);
-    const certificados = p12.getBags({ bagType: forge.pki.oids.certBag })[
+    const p12 = forge.pkcs12.pkcs12FromAsn1(
+      forge.asn1.fromDer(pfx.toString('binary')),
+      senha,
+    );
+    const chaves = chavesDoPfx(p12);
+    const bolsas = p12.getBags({ bagType: forge.pki.oids.certBag })[
       forge.pki.oids.certBag
     ];
-    const cert = certificados?.find((bolsa) =>
-      modulos.has(moduloDe(bolsa.cert?.publicKey)),
-    )?.cert;
-    if (cert === undefined) throw new CertificadoInvalido();
-    return cert;
+    for (const bolsa of bolsas ?? []) {
+      const chave = chaves.get(moduloDe(bolsa.cert?.publicKey));
+      if (bolsa.cert !== undefined && chave !== undefined) {
+        return { certificado: bolsa.cert, chave };
+      }
+    }
+    throw new CertificadoInvalido();
   } catch {
     // Mensagem do node-forge nunca sai: pode citar senha ou trecho do arquivo.
     throw new CertificadoInvalido();
   }
 }
 
-function modulosDasChaves(p12: forge.pkcs12.Pkcs12Pfx): Set<string> {
+function chavesDoPfx(
+  p12: forge.pkcs12.Pkcs12Pfx,
+): Map<string, forge.pki.PrivateKey> {
   const tipos = [forge.pki.oids.keyBag, forge.pki.oids.pkcs8ShroudedKeyBag];
-  const modulos = new Set<string>();
+  const chaves = new Map<string, forge.pki.PrivateKey>();
   for (const tipo of tipos) {
     for (const bolsa of p12.getBags({ bagType: tipo })[tipo] ?? []) {
       const modulo = moduloDe(bolsa.key);
-      if (modulo !== '') modulos.add(modulo);
+      if (modulo !== '' && bolsa.key !== undefined)
+        chaves.set(modulo, bolsa.key);
     }
   }
-  return modulos;
+  return chaves;
 }
 
 function moduloDe(chave: unknown): string {

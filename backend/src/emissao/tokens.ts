@@ -7,3 +7,4 @@ export const LEITOR_CLIENTE = Symbol('LeitorCliente');
 export const RELOGIO = Symbol('Relogio');
 export const MONTADOR_DPS = Symbol('MontadorDps');
 export const VALIDADOR_XSD = Symbol('ValidadorXsd');
+export const ASSINADOR_XML = Symbol('AssinadorXml');

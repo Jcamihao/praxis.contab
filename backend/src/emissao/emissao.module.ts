@@ -6,14 +6,19 @@ import { CadastrarCertificado } from './aplicacao/cadastrar-certificado';
 import { ConsultarCertificado } from './aplicacao/consultar-certificado';
 import { CifradorEnvelope } from './infra/chaves/cifrador-envelope';
 import { ChaveMestraEnv } from './infra/chaves/chave-mestra-env';
-import { CofreCertificadosCifrado } from './infra/certificados/cofre-certificados';
+import {
+  CofreCertificadosCifrado,
+  type CofreCertificados,
+} from './infra/certificados/cofre-certificados';
 import { LeitorPfx } from './infra/certificados/leitor-pfx';
+import { AssinadorXmlDsig } from './infra/dps/assinador-xmldsig';
 import { MontadorDpsNacional } from './infra/dps/montador-dps-nacional';
 import { ValidadorXsdNacional } from './infra/dps/validador-xsd-nacional';
 import { LeitorClientePrisma } from './infra/persistencia/leitor-cliente-prisma';
 import { RepositorioCertificadosPrisma } from './infra/persistencia/repositorio-certificados-prisma';
 import { CertificadosController } from './http/certificados.controller';
 import {
+  ASSINADOR_XML,
   CIFRADOR_SEGREDO,
   LEITOR_CERTIFICADO,
   LEITOR_CLIENTE,
@@ -31,6 +36,7 @@ import type { LeitorCliente } from './dominio/portas/leitor-cliente';
 import type { Relogio } from './dominio/portas/relogio';
 import type { MontadorDps } from './dominio/portas/montador-dps';
 import type { ValidadorXsd } from './dominio/portas/validador-xsd';
+import type { AssinadorXml } from './dominio/portas/assinador-xml';
 
 // Unica composicao do modulo: liga as implementacoes as portas. Use cases so recebem dependencias pelo construtor.
 @Module({
@@ -104,6 +110,12 @@ import type { ValidadorXsd } from './dominio/portas/validador-xsd';
         repositorio: RepositorioCertificados,
         cifrador: CifradorSegredo,
       ) => new CofreCertificadosCifrado(repositorio, cifrador),
+    },
+    {
+      provide: ASSINADOR_XML,
+      inject: [CofreCertificadosCifrado],
+      useFactory: (cofre: CofreCertificados): AssinadorXml =>
+        new AssinadorXmlDsig(cofre),
     },
   ],
 })
