@@ -2,6 +2,25 @@
 
 Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando o estado mudar de forma relevante, atualizar aqui e commitar junto.
 
+## Ponto de retomada imediato (atualizado em 2026-12-20)
+
+- **Branch:** `develop` (merge `4fb8f16`), sem branch de trabalho aberta. Remoto: `origin/develop` ainda no `9f9e774`; nada desta sessão foi enviado (sem push). `feat/emissao-dps-xsd-assinatura` existe só local, já mergeada.
+- **Divisão de trabalho (dono, 2026-12-20):** eu faço só o backend. O front será feito depois pelo Claude Code Design, em **Angular**, a partir de `docs/PROMPT-TELAS.md`. Toda task que exija algo no front atualiza esse arquivo (seção da tela, changelog e data).
+- **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 3 prontas em `develop`.
+  - T1 fundação e T2 cofre de certificados A1: ver seção 6.
+  - **T3 (2026-12-20):** `MontadorDpsNacional` (leiaute 1.02), `ValidadorXsdNacional` (xmllint-wasm contra `backend/vendor/xsd-sefin/1.02`, que vem da Sefin com hash em `FONTE.md`) e `AssinadorXmlDsig` (xml-crypto). Portas: `MontadorDps`, `ValidadorXsd` (assíncrono), `AssinadorXml`. Rejeita DOCTYPE, comentário, CDATA e mais de um `infDPS` antes de abrir o cofre.
+  - Verde (conferido pelo agente principal, 2026-12-20): assinador 20, leitor-pfx 8, camadas 18, validador 6; `tsc --noEmit`, eslint e prettier limpos; `nest build` ok antes do assinador (o validador no `dist` achou o `vendor/` depois do fix `8c5876a`). Suíte inteira não rodada.
+- **Próximo passo:** Tarefa 4 do plano (regra de aplicação: conferir que o CNPJ do certificado é o do prestador da DPS, fluxo de emissão).
+- **NÃO verificado / riscos novos da T3:**
+  - Algoritmos da assinatura (`rsa-sha256`, `sha256`, `exc-c14n`) são **provisórios** (decisão do dono, 2026-12-20): fontes oficiais divergem (`docs/pesquisa-sefin-nfse.md` 2.2). Isolados em `ConfigAssinatura`. Só um envio real na produção restrita, com certificado A1 de verdade, confirma.
+  - Caminho da `Signature`: Anexo I e XSD divergem; foi seguido o XSD (irmã de `infDPS`). Sem teste real.
+  - Campos da DPS sem valor em `DadosDps` usam o menor valor válido do XSD (`indDest=0`, `finNFSe=0`, `regEspTrib=0`, `tribISSQN=1`, `tpRetISSQN=1`, `IBSCBS` omitido; MEI=2 e SN=3 em `opSimpNac`). A confirmar na restrita.
+  - Chave PEM e senha ficam no heap até o GC (string não se zera); só o PFX é zerado. Limitação aceita.
+  - Release 4 da NT 009 (prevista para 2026-12-24) pode trocar o pacote de XSD; revalidar `backend/vendor/xsd-sefin`.
+  - Deploy: `backend/vendor/` precisa ir junto do `dist`. Não há Dockerfile do backend neste repositório.
+  - `graphify-out/` está sem rastreio (decisão do dono: ignorar ou commitar).
+- **Máquina:** este handoff abaixo (seções 2 a 6) é anterior à Fase 2 e está parcialmente desatualizado (diz `develop` sem remoto e para na Tarefa 7b); vale o que está neste bloco.
+
 ## 1. Projeto
 
 - **O que é:** sistema de conferência de notas fiscais para escritórios de contabilidade. O contador envia XMLs de notas de saída (NF-e e NFS-e padrão nacional). O sistema recalcula os impostos chamando duas calculadoras da Receita Federal (RTC) e aponta divergências entre o valor informado e o calculado.
