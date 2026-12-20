@@ -68,6 +68,16 @@ export class SefinIndisponivel extends ErroDominio {
   }
 }
 
+export class CaSefinInvalida extends ErroDominio {
+  readonly codigo = 'CA_SEFIN_INVALIDA';
+
+  constructor() {
+    super(
+      'Variavel EMISSAO_SEFIN_CA aponta para arquivo ilegivel ou sem certificado PEM',
+    );
+  }
+}
+
 export class SefinNaoConfigurada extends ErroDominio {
   readonly codigo = 'SEFIN_NAO_CONFIGURADA';
 

@@ -159,3 +159,20 @@ describe('EMISSAO_SEFIN_URL', () => {
     expect(mensagem).not.toContain(valor);
   });
 });
+
+describe('EMISSAO_SEFIN_CA', () => {
+  it('e opcional: ausente ou vazia fica undefined', () => {
+    expect(validarEnv({ ...ambienteValido }).EMISSAO_SEFIN_CA).toBeUndefined();
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_SEFIN_CA: '  ' })
+        .EMISSAO_SEFIN_CA,
+    ).toBeUndefined();
+  });
+
+  it('devolve o caminho sem espacos nas pontas', () => {
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_SEFIN_CA: ' /etc/ca.pem ' })
+        .EMISSAO_SEFIN_CA,
+    ).toBe('/etc/ca.pem');
+  });
+});

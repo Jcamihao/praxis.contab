@@ -14,6 +14,8 @@ export interface Env {
   EMISSAO_CHAVE_MESTRA?: string;
   // Opcional: so o envio à Sefin (modulo emissao) exige. Deve ser https.
   EMISSAO_SEFIN_URL?: string;
+  // Opcional: caminho de um arquivo PEM com as ACs que assinam o certificado da Sefin (cadeia ICP-Brasil).
+  EMISSAO_SEFIN_CA?: string;
 }
 
 const TAMANHO_MINIMO_JWT_SECRET = 32;
@@ -127,6 +129,12 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     }
   }
 
+  const sefinCaBruta = origem.EMISSAO_SEFIN_CA;
+  const EMISSAO_SEFIN_CA =
+    sefinCaBruta !== undefined && sefinCaBruta.trim() !== ''
+      ? sefinCaBruta.trim()
+      : undefined;
+
   // Origem do front aceita no CSRF. Padrao de dev; em producao deve vir preenchida.
   const corsBruto = origem.CORS_ORIGIN;
   let CORS_ORIGIN = 'http://localhost:4200';
@@ -161,5 +169,6 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     COOKIE_SECURE,
     EMISSAO_CHAVE_MESTRA,
     EMISSAO_SEFIN_URL,
+    EMISSAO_SEFIN_CA,
   };
 }

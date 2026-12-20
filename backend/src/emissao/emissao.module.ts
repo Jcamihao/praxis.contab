@@ -13,6 +13,7 @@ import {
 import { LeitorPfx } from './infra/certificados/leitor-pfx';
 import { AssinadorXmlDsig } from './infra/dps/assinador-xmldsig';
 import { ClienteSefinHttp } from './infra/sefin/cliente-sefin-http';
+import { lerCaSefin } from './infra/sefin/ler-ca-sefin';
 import { ClienteSefinNaoConfigurado } from './infra/sefin/cliente-sefin-nao-configurado';
 import { MontadorDpsNacional } from './infra/dps/montador-dps-nacional';
 import { ValidadorXsdNacional } from './infra/dps/validador-xsd-nacional';
@@ -125,10 +126,11 @@ import type { ClienteSefin } from './dominio/portas/cliente-sefin';
       provide: CLIENTE_SEFIN,
       inject: [CofreCertificadosCifrado],
       useFactory: (cofre: CofreCertificados): ClienteSefin => {
-        const baseUrl = validarEnv().EMISSAO_SEFIN_URL;
-        return baseUrl === undefined
-          ? new ClienteSefinNaoConfigurado()
-          : new ClienteSefinHttp(cofre, { baseUrl });
+        const { EMISSAO_SEFIN_URL: baseUrl, EMISSAO_SEFIN_CA: caminhoCa } =
+          validarEnv();
+        if (baseUrl === undefined) return new ClienteSefinNaoConfigurado();
+        const ca = caminhoCa === undefined ? undefined : lerCaSefin(caminhoCa);
+        return new ClienteSefinHttp(cofre, { baseUrl, ca });
       },
     },
   ],
