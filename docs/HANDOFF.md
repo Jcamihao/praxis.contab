@@ -2,9 +2,11 @@
 
 Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando o estado mudar de forma relevante, atualizar aqui e commitar junto.
 
-## Ponto de retomada imediato (atualizado em 2026-12-20)
+## Ponto de retomada imediato (atualizado em 2026-12-21)
 
-- **Branch:** `develop` (merge da Tarefa 6a), sem branch de trabalho aberta. Remoto: `origin/develop` ainda no `9f9e774`; nada desta sessão foi enviado (sem push). As branches `feat/emissao-dps-xsd-assinatura`, `feat/emissao-cliente-sefin`, `feat/emissao-solicitar-emissao` e `feat/emissao-api-emitir` existem só local, já mergeadas.
+- **Versão 0.2.0** (tag `v0.2.0`, ver `CHANGELOG.md`). `develop` e a tag enviadas ao GitHub em 2026-12-21, a pedido do dono. A `master` do remoto só tem o commit inicial: o merge da `develop` na `master` não foi feito (só com pedido explícito do dono). As branches de trabalho continuam só locais.
+
+- **Branch:** `develop`, sem branch de trabalho aberta. As branches `feat/emissao-dps-xsd-assinatura`, `feat/emissao-cliente-sefin`, `feat/emissao-solicitar-emissao`, `feat/emissao-api-emitir` e `chore/release-0.2.0` existem só local, já mergeadas.
 - **Divisão de trabalho (dono, 2026-12-20):** eu faço só o backend. O front será feito depois pelo Claude Code Design, em **Angular**, a partir de `docs/PROMPT-TELAS.md`. Toda task que exija algo no front atualiza esse arquivo (seção da tela, changelog e data).
 - **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 5 e 6a prontas em `develop`.
   - T1 fundação e T2 cofre de certificados A1: ver seção 6.
