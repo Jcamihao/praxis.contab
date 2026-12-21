@@ -2,7 +2,7 @@
 
 Este arquivo é a fonte única do contrato HTTP. O front usa mock dele e o back implementa exatamente isto. Mudança de contrato: alterar aqui primeiro, no mesmo commit da mudança, e avisar o front.
 
-Status: **proposto**. Implementado até agora: `GET /saude` (Tarefa 1) e as rotas de autenticação (Tarefa 3: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`). Nenhuma rota de negócio ainda.
+Status: **proposto**. Implementado até agora: `GET /saude` (Tarefa 1), as rotas de autenticação (Tarefa 3: `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`) e as rotas de emissão da Tarefa 6a (`POST /emissoes`, `GET /emissoes`, `GET /emissoes/:id`, seção "Emissão de NFS-e").
 
 ## Convenções
 
@@ -55,6 +55,10 @@ Todos os códigos são `UPPER_SNAKE_CASE`, um estilo só.
 | 422 | `CNPJ_DIFERENTE` | CNPJ do titular do certificado diferente do CNPJ do cliente. Nada é gravado |
 | 404 | `CERTIFICADO_NAO_CADASTRADO` | cliente existe, mas não tem certificado cadastrado (`GET`) |
 | 503 | `CHAVE_MESTRA_AUSENTE` | ambiente sem `EMISSAO_CHAVE_MESTRA`: não há como guardar certificado (o resto da API segue) |
+| 400 | `CHAVE_IDEMPOTENCIA_INVALIDA` | `Idempotency-Key` ausente, vazia ou fora do formato (emissão de NFS-e) |
+| 409 | `IDEMPOTENCY_KEY_REUTILIZADA` | mesma `Idempotency-Key` já usada com outro corpo (emissão) |
+| 422 | `DPS_INVALIDA` | dados da nota recusados pela validação. Resposta traz `campos` com os **nomes** dos campos inválidos, nunca os valores |
+| 422 | `REGIME_NAO_SUPORTADO` | cliente fora do Simples Nacional (CRT diferente de 1). Só CRT 1 emite nesta versão |
 
 Erros de **arquivo** não são HTTP de erro. Arquivo que não serve (XML inválido, tipo fora do escopo, maior que 5 MB) entra na conferência como documento `rejeitado`, com `motivo` (ver abaixo). Erro de **item** e de **documento** também vem como estado dentro da resposta de consulta (ver "Estados").
 
@@ -164,6 +168,97 @@ Resposta `201` (só o resumo, nunca PFX, senha, chave privada ou envelope):
 ### `GET /clientes/:clienteId/certificado`
 
 Resposta `200` com o mesmo resumo. Sem certificado: 404 `CERTIFICADO_NAO_CADASTRADO`.
+
+## Emissão de NFS-e
+
+Exige o módulo `emissao` (senão 403 `MODULO_NAO_CONTRATADO`). O escritório vem sempre do token, nunca do corpo ou da URL. Só notas de saída, emitidas pelo cliente (prestador = cliente).
+
+### `POST /emissoes`
+
+Cabeçalho `Idempotency-Key` obrigatório: de 1 a 128 letras, números, `_` ou `-`. Ausente, vazio ou fora do formato: `400 CHAVE_IDEMPOTENCIA_INVALIDA`.
+
+Corpo:
+
+```json
+{
+  "clienteId": "cli_01",
+  "simples": "MEI",
+  "inscricaoMunicipal": "4455",
+  "tomador": {
+    "documento": "12345678909",
+    "nome": "Tomador Exemplo",
+    "endereco": { "municipio": 3550308, "cep": "01001000", "logradouro": "Praça da Sé", "numero": "100", "bairro": "Sé" }
+  },
+  "servico": { "codigoNacional": "010101", "descricao": "Serviço de teste", "valor": "100.00" },
+  "competencia": "2026-12-20"
+}
+```
+
+- `simples`: `MEI` ou `SN`. Campo fora deste contrato (ex.: `escritorioId`, `prestador`) = `400 VALIDACAO`.
+- CNPJ e município do prestador vêm do cadastro do cliente. Nunca do corpo.
+- `tomador` e `inscricaoMunicipal` são opcionais. `codigoMunicipal` e `nbs` podem ir em `servico`.
+- Exige certificado do cliente vigente. Sem certificado ou vencido, a resposta de erro sai **antes** de criar o pedido e nenhum número de DPS é consumido.
+
+Resposta `202 Accepted`:
+
+```json
+{ "pedidoId": "ped_01", "estado": "PENDENTE", "reaproveitado": false }
+```
+
+**Repetição devolve o mesmo pedido.** Mesma `Idempotency-Key` e mesmo corpo: `202` com o mesmo `pedidoId` e `reaproveitado: true`, sem criar outro pedido nem outro número. Mesma chave com corpo diferente: `409 IDEMPOTENCY_KEY_REUTILIZADA`.
+
+Erros desta rota: `400 VALIDACAO`, `400 CHAVE_IDEMPOTENCIA_INVALIDA`, `403 CSRF_INVALIDO`, `404 NAO_ENCONTRADO` (cliente de outro escritório ou inexistente: mesma resposta), `404 CERTIFICADO_NAO_CADASTRADO`, `409 CERTIFICADO_VENCIDO`, `409 IDEMPOTENCY_KEY_REUTILIZADA`, `413 CORPO_GRANDE`, `422 DPS_INVALIDA`, `422 REGIME_NAO_SUPORTADO`.
+
+### `GET /emissoes/:id`
+
+Resposta `200` (resumo; datas em ISO 8601):
+
+```json
+{
+  "id": "ped_01",
+  "clienteId": "cli_01",
+  "estado": "PENDENTE",
+  "serie": "1",
+  "numeroDps": 1,
+  "chaveAcesso": null,
+  "motivos": [],
+  "criadoEm": "2026-12-20T13:00:00.000Z",
+  "atualizadoEm": "2026-12-20T13:00:00.000Z"
+}
+```
+
+- Nunca traz dados da nota, XML da DPS, CNPJ ou nome do tomador, nem certificado.
+- Pedido de outro escritório e pedido inexistente: `404 NAO_ENCONTRADO` com a **mesma** resposta.
+
+### `GET /emissoes?clienteId=&cursor=&limite=`
+
+- `clienteId` opcional: filtra pelo cliente.
+- `limite` opcional: padrão `20`, de `1` a `100`. Fora disso (incluindo texto e vazio): `400 VALIDACAO`. Nunca corta em silêncio.
+- `cursor` opcional: opaco, vem de `proximoCursor`. Cursor adulterado ou inválido: `400 VALIDACAO`.
+- Ordem: mais recente primeiro (criação decrescente, depois id decrescente).
+
+Resposta `200`:
+
+```json
+{
+  "itens": [ { "id": "ped_01", "clienteId": "cli_01", "estado": "PENDENTE", "serie": "1", "numeroDps": 1, "chaveAcesso": null, "motivos": [], "criadoEm": "2026-12-20T13:00:00.000Z", "atualizadoEm": "2026-12-20T13:00:00.000Z" } ],
+  "proximoCursor": null
+}
+```
+
+`proximoCursor: null` indica a última página. Para a próxima, repita a chamada com `cursor` igual ao `proximoCursor` recebido.
+
+### Estados do pedido (o que cada um quer dizer para o usuário)
+
+| Estado | O que significa para o usuário |
+|--------|--------------------------------|
+| `PENDENTE` | pedido aceito e na fila. Ainda não foi enviado à Receita |
+| `ENVIANDO` | em envio à Receita agora |
+| `AUTORIZADA` | nota autorizada. `chaveAcesso` preenchida |
+| `REJEITADA` | Receita recusou. `motivos` diz por quê. Não é reenviada sozinha |
+| `INCERTA` | não se sabe se a Receita recebeu. O sistema confere antes de qualquer nova tentativa |
+| `CANCELANDO` | cancelamento em andamento |
+| `CANCELADA` | nota cancelada |
 
 ## Conferências
 
@@ -312,3 +407,4 @@ Validação da classificação do item (`cClassTrib`, NBS e NCM) contra a calcul
 4. (Resolvido na Tarefa 6) `status` da conferência: `concluida` quando nenhum documento está `processando`; `pendente` não bloqueia.
 5. Lista final de códigos de erro: `MODULO_NAO_CONTRATADO`, `ESTADO_INVALIDO` e `RATE_LIMIT` são propostos (o primeiro já vale no `ModuloGuard`).
 6. Nomes dos módulos em `modulos`.
+7. Cálculo pré-emissão (Tarefa 6b): sem decisão do dono, a emissão ainda não calcula impostos antes de enviar.
