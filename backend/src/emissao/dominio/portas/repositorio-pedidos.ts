@@ -1,5 +1,16 @@
 import type { EstadoPedido } from '../estado-pedido';
-import type { DadosNota, Pedido, PatchPedido } from '../pedido';
+import type { DadosNota, Pedido, PatchPedido, ResumoPedido } from '../pedido';
+
+export type FiltroListagemPedidos = {
+  clienteId?: string;
+  cursor?: string;
+  limite: number;
+};
+
+export type PaginaPedidos = {
+  itens: ResumoPedido[];
+  proximoCursor: string | null;
+};
 
 export type NovoPedido = {
   escritorioId: string;
@@ -18,6 +29,14 @@ export type ReivindicacaoPedido = { escritorioId: string; pedidoId: string };
 export interface RepositorioPedidos {
   criarComNumero(novo: NovoPedido): Promise<ResultadoCriacao>;
   obter(escritorioId: string, pedidoId: string): Promise<Pedido | null>;
+  obterResumo(
+    escritorioId: string,
+    pedidoId: string,
+  ): Promise<ResumoPedido | null>;
+  listar(
+    escritorioId: string,
+    filtro: FiltroListagemPedidos,
+  ): Promise<PaginaPedidos>;
   obterPorChave(
     escritorioId: string,
     chaveIdempotencia: string,

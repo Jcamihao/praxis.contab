@@ -37,6 +37,11 @@ export type ConfigSolicitarEmissao = {
 const CHAVE_IDEMPOTENCIA = /^[A-Za-z0-9_-]{1,128}$/;
 const NUMERO_DE_VALIDACAO = 1;
 
+// Primeira checagem de qualquer emissao: chave ruim e 400 antes de tocar no cliente ou no banco.
+export function exigirChaveIdempotencia(chave: string): void {
+  if (!CHAVE_IDEMPOTENCIA.test(chave)) throw new ChaveIdempotenciaInvalida();
+}
+
 export class SolicitarEmissao {
   constructor(
     private readonly clientes: LeitorCliente,
@@ -50,9 +55,7 @@ export class SolicitarEmissao {
   async executar(
     entrada: EntradaSolicitarEmissao,
   ): Promise<ResultadoSolicitarEmissao> {
-    if (!CHAVE_IDEMPOTENCIA.test(entrada.chaveIdempotencia)) {
-      throw new ChaveIdempotenciaInvalida();
-    }
+    exigirChaveIdempotencia(entrada.chaveIdempotencia);
     const hashCorpo = this.hashDoPedido(entrada);
     const existente = await this.pedidos.obterPorChave(
       entrada.escritorioId,

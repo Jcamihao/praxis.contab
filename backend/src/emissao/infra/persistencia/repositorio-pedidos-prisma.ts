@@ -5,13 +5,16 @@ import {
   type EstadoPedido,
 } from '../../dominio/estado-pedido';
 import { NumeroDps } from '../../dominio/valores/numero-dps';
-import type { Pedido, PatchPedido } from '../../dominio/pedido';
+import type { Pedido, PatchPedido, ResumoPedido } from '../../dominio/pedido';
 import type {
+  FiltroListagemPedidos,
   NovoPedido,
+  PaginaPedidos,
   ReivindicacaoPedido,
   RepositorioPedidos,
   ResultadoCriacao,
 } from '../../dominio/portas/repositorio-pedidos';
+import { LeituraPedidosPrisma } from './leitura-pedidos-prisma';
 import { ReivindicadorPedidosPrisma } from './reivindicador-pedidos-prisma';
 import { dadosParaJson, paraPedido } from './mapeamento-pedido';
 
@@ -20,12 +23,28 @@ type Transacao = Prisma.TransactionClient;
 // Escritas de pedido: uma transacao curta por metodo, sem I/O de rede. Tudo passa por comEscritorio.
 export class RepositorioPedidosPrisma implements RepositorioPedidos {
   private readonly reivindicador: ReivindicadorPedidosPrisma;
+  private readonly leitura: LeituraPedidosPrisma;
 
   constructor(
     private readonly tenant: TenantPrismaService,
     leaseMs: number,
   ) {
     this.reivindicador = new ReivindicadorPedidosPrisma(tenant, leaseMs);
+    this.leitura = new LeituraPedidosPrisma(tenant);
+  }
+
+  obterResumo(
+    escritorioId: string,
+    pedidoId: string,
+  ): Promise<ResumoPedido | null> {
+    return this.leitura.obterResumo(escritorioId, pedidoId);
+  }
+
+  listar(
+    escritorioId: string,
+    filtro: FiltroListagemPedidos,
+  ): Promise<PaginaPedidos> {
+    return this.leitura.listar(escritorioId, filtro);
   }
 
   // Numero so se consome com commit. Corrida na chave: a transacao inteira desfaz (o numero volta) e le o vencedor.

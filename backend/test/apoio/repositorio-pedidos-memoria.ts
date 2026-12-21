@@ -2,13 +2,24 @@ import {
   exigirTransicao,
   type EstadoPedido,
 } from '../../src/emissao/dominio/estado-pedido';
-import type { Pedido, PatchPedido } from '../../src/emissao/dominio/pedido';
 import type {
+  Pedido,
+  PatchPedido,
+  ResumoPedido,
+} from '../../src/emissao/dominio/pedido';
+import type {
+  FiltroListagemPedidos,
   NovoPedido,
+  PaginaPedidos,
   ReivindicacaoPedido,
   RepositorioPedidos,
   ResultadoCriacao,
 } from '../../src/emissao/dominio/portas/repositorio-pedidos';
+import {
+  decodificarCursor,
+  paginar,
+  type PosicaoCursor,
+} from '../../src/emissao/infra/persistencia/cursor-pedidos';
 import type { RegistroChamadas } from './registro-chamadas';
 
 // Fake do repositorio de pedidos. A fila serializa as operacoes, como a transacao do banco faria.
@@ -18,11 +29,15 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
   private readonly porChave = new Map<string, string>();
   private readonly ultimoNumero = new Map<string, number>();
   private readonly xmls = new Map<string, string>();
+  private readonly criadosEm = new Map<string, Date>();
   private fila: Promise<unknown> = Promise.resolve();
   private sequencia = 0;
   private falhaAposReserva = false;
 
-  constructor(private readonly registro?: RegistroChamadas) {}
+  constructor(
+    private readonly registro?: RegistroChamadas,
+    private readonly agora: () => Date = () => new Date(),
+  ) {}
 
   criarComNumero(novo: NovoPedido): Promise<ResultadoCriacao> {
     return this.naFila(() => this.criarAtomico(novo));
@@ -39,6 +54,24 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
 
   obter(escritorioId: string, pedidoId: string): Promise<Pedido | null> {
     return Promise.resolve(this.doEscritorio(escritorioId, pedidoId) ?? null);
+  }
+
+  // Cursor invalido vira rejeicao (como no banco), nao excecao sincrona.
+  listar(
+    escritorioId: string,
+    filtro: FiltroListagemPedidos,
+  ): Promise<PaginaPedidos> {
+    return Promise.resolve().then(() =>
+      this.paginarResumos(escritorioId, filtro),
+    );
+  }
+
+  obterResumo(
+    escritorioId: string,
+    pedidoId: string,
+  ): Promise<ResumoPedido | null> {
+    const pedido = this.doEscritorio(escritorioId, pedidoId);
+    return Promise.resolve(pedido === undefined ? null : this.resumoDe(pedido));
   }
 
   transitar(
@@ -81,6 +114,7 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
 
   inserir(pedido: Pedido): void {
     this.gravar(pedido, {});
+    this.criadosEm.set(pedido.id, this.agora());
     this.porChave.set(
       `${pedido.escritorioId}|${pedido.chaveIdempotencia}`,
       pedido.id,
@@ -166,11 +200,63 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
     return id === undefined ? undefined : this.pedidos.get(id);
   }
 
+  private paginarResumos(
+    escritorioId: string,
+    filtro: FiltroListagemPedidos,
+  ): PaginaPedidos {
+    const posicao =
+      filtro.cursor === undefined
+        ? undefined
+        : decodificarCursor(filtro.cursor);
+    const resumos = this.todos()
+      .filter(
+        (p) =>
+          p.escritorioId === escritorioId &&
+          (filtro.clienteId === undefined || p.clienteId === filtro.clienteId),
+      )
+      .map((p) => this.resumoDe(p))
+      .sort(maisRecentePrimeiro)
+      .filter((r) => posicao === undefined || estaAbaixoDo(r, posicao));
+    return paginar(resumos, filtro.limite);
+  }
+
+  private resumoDe(pedido: Pedido): ResumoPedido {
+    const criadoEm = this.criadosEm.get(pedido.id) ?? new Date(0);
+    return {
+      id: pedido.id,
+      clienteId: pedido.clienteId,
+      estado: pedido.estado,
+      serie: pedido.serie,
+      numeroDps: pedido.numeroDps,
+      chaveAcesso: pedido.chaveAcesso,
+      motivos: pedido.motivos,
+      criadoEm,
+      atualizadoEm: criadoEm,
+    };
+  }
+
   private gravar(pedido: Pedido, patch: PatchPedido): void {
     this.pedidos.set(pedido.id, pedido);
     if (patch.xmlAutorizado !== undefined)
       this.xmls.set(pedido.id, patch.xmlAutorizado);
   }
+}
+
+// Mais recente primeiro, com id decrescente no desempate: mesma ordem do banco.
+function maisRecentePrimeiro(a: ResumoPedido, b: ResumoPedido): number {
+  const porData = b.criadoEm.getTime() - a.criadoEm.getTime();
+  return porData !== 0 ? porData : comparar(b.id, a.id);
+}
+
+function estaAbaixoDo(resumo: ResumoPedido, posicao: PosicaoCursor): boolean {
+  const data = resumo.criadoEm.getTime();
+  const corte = posicao.criadoEm.getTime();
+  return data < corte || (data === corte && resumo.id < posicao.id);
+}
+
+function comparar(x: string, y: string): number {
+  if (x === y) return 0;
+  return x < y ? -1 : 1;
 }
 
 function aplicarPatch(pedido: Pedido, patch: PatchPedido): Pedido {

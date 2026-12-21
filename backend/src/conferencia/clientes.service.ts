@@ -4,6 +4,14 @@ import { ErroApi } from '../comum';
 import { TenantPrismaService } from '../prisma';
 import { cnpjValido, CriarClienteDto } from './clientes.dto';
 
+// Leitura publica do cliente para outros modulos: so os campos de que precisam.
+export type ClienteResumo = {
+  id: string;
+  cnpj: string;
+  municipio: number;
+  crt: number;
+};
+
 @Injectable()
 export class ClientesService {
   constructor(private readonly tenant: TenantPrismaService) {}
@@ -16,6 +24,18 @@ export class ClientesService {
       }),
     );
     return clientes.map((cliente) => this.formatar(cliente));
+  }
+
+  obter(
+    escritorioId: string,
+    clienteId: string,
+  ): Promise<ClienteResumo | null> {
+    return this.tenant.comEscritorio(escritorioId, (tx) =>
+      tx.cliente.findFirst({
+        where: { id: clienteId, escritorioId },
+        select: { id: true, cnpj: true, municipio: true, crt: true },
+      }),
+    );
   }
 
   async criar(escritorioId: string, dto: CriarClienteDto) {

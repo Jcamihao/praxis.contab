@@ -24,6 +24,19 @@ export type Pedido = {
   motivos: string[];
 };
 
+// Resumo publico do pedido: sem dados da nota, sem XML e sem certificado.
+export type ResumoPedido = {
+  id: string;
+  clienteId: string;
+  estado: EstadoPedido;
+  serie: string;
+  numeroDps: number;
+  chaveAcesso: string | null;
+  motivos: string[];
+  criadoEm: Date;
+  atualizadoEm: Date;
+};
+
 export type PatchPedido = {
   tentativas?: number;
   tentativasLocais?: number;

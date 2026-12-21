@@ -13,6 +13,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { catchError } from 'rxjs';
 import { ErroApi } from '../../comum';
 
 // PFX de A1 tem poucos KB. Acima disso o envio e recusado pelo multer (nao truncado).
@@ -67,7 +68,10 @@ const Base = FileInterceptor('arquivo', {
 export class UploadCertificadoInterceptor extends Base {
   async intercept(context: ExecutionContext, next: CallHandler) {
     try {
-      return await super.intercept(context, next);
+      const fluxo = await super.intercept(context, next);
+      return fluxo.pipe(
+        catchError((erro: unknown) => this.descartarEPropagar(context, erro)),
+      );
     } catch (erro) {
       if (erro instanceof HttpException && erro.getStatus() === 413) {
         throw new ErroApi(
@@ -78,5 +82,17 @@ export class UploadCertificadoInterceptor extends Base {
       }
       throw erro;
     }
+  }
+
+  // Erro de pipe (ex.: DTO invalido) chega depois do upload e pula o finally da rota: o arquivo sai aqui, antes da resposta.
+  private async descartarEPropagar(
+    context: ExecutionContext,
+    erro: unknown,
+  ): Promise<never> {
+    const req = context.switchToHttp().getRequest<{ file?: ArquivoRecebido }>();
+    if (req.file !== undefined) {
+      await unlink(req.file.path).catch(() => undefined);
+    }
+    throw erro;
   }
 }
