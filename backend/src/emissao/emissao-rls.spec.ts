@@ -277,4 +277,27 @@ describe('RLS por escritorio nas tabelas do modulo emissao (praxis_app)', () => 
       expect(p.check).toContain('app.current_escritorio_id');
     }
   });
+
+  it('modo_worker_leitura: so SELECT, so em EmissaoPedido, sem WITH CHECK', async () => {
+    const politicas = await owner.$queryRaw<
+      {
+        tabela: string;
+        comando: string;
+        permissiva: string;
+        check: string | null;
+      }[]
+    >`
+      SELECT tablename::text AS tabela, cmd::text AS comando,
+             permissive::text AS permissiva, with_check AS check
+      FROM pg_policies
+      WHERE schemaname = 'public' AND policyname = 'modo_worker_leitura'`;
+    expect(politicas).toEqual([
+      {
+        tabela: 'EmissaoPedido',
+        comando: 'SELECT',
+        permissiva: 'PERMISSIVE',
+        check: null,
+      },
+    ]);
+  });
 });
