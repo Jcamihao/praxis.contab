@@ -5,3 +5,4 @@ dist/
 calculadora/
 *.db
 repos/
+graphify-out/

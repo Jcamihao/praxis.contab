@@ -1,6 +1,11 @@
 # praxis.contab (app)
 
-Conferência de notas fiscais de saída (NF-e e NFS-e padrão nacional) com as calculadoras RTC da Receita. Resultado simulado, apoio ao contador.
+Sistema para escritórios de contabilidade. Versão atual: **0.2.0** (ver `CHANGELOG.md`).
+
+- **Conferência** (módulo `conferencia`): confere notas fiscais de saída (NF-e e NFS-e padrão nacional) com as calculadoras RTC da Receita. Resultado simulado, apoio ao contador.
+- **Emissão de NFS-e** (módulo `emissao`, em construção): emite NFS-e padrão nacional para clientes Simples Nacional (incluindo MEI). Prontos no back: cofre de certificados A1, montagem, validação e assinatura da DPS, cliente da Sefin com mTLS, pedidos com idempotência e worker, e as rotas `POST /emissoes`, `GET /emissoes` e `GET /emissoes/:id`. Faltam baixar XML e PDF, cancelamento e cálculo pré-emissão. O fio com a Sefin (campos e códigos) ainda não foi verificado contra a Receita real; só a produção restrita está prevista. Ver `docs/HANDOFF.md`.
+
+O front (Angular) será feito à parte, a partir de `docs/PROMPT-TELAS.md`.
 
 ## Como subir
 
@@ -44,6 +49,20 @@ npm test
 
 Ao terminar: `docker compose down` (o volume `app_praxis_contab_pgdata` fica; não usar `docker system prune`). No WSL, se der erro de `credsStore`, exportar `DOCKER_CONFIG` para um diretório com config vazia (ver `docs/HANDOFF.md`, seção 4).
 
+## Variáveis de ambiente do módulo `emissao`
+
+Todas opcionais; sem elas o resto da API sobe e só o uso do recurso falha, citando o nome da variável (nunca o valor). Ver `backend/.env.example`.
+
+| Variável | Para quê |
+|---|---|
+| `EMISSAO_CHAVE_MESTRA` | base64 de 32 bytes; cifra os certificados A1 guardados |
+| `EMISSAO_SEFIN_URL` | endereço https da API da Sefin nacional |
+| `EMISSAO_SEFIN_CA` | caminho de um arquivo PEM com as ACs da Sefin (cadeia ICP-Brasil) |
+| `EMISSAO_AMBIENTE` | `PRODUCAO_RESTRITA` (padrão) ou `PRODUCAO` |
+| `EMISSAO_WORKER_INTERVALO_MS` | liga o worker de emissão (1 a 3600000 ms); desligado por padrão |
+
+Os XSD oficiais da Sefin ficam em `backend/vendor/xsd-sefin/` e precisam ir junto do `dist` no deploy.
+
 ## Comandos
 
 Em `app/backend/`: `npm run build`, `npm run lint`, `npm test` (os testes de RLS exigem o banco, ver acima).
@@ -51,7 +70,14 @@ Em `app/backend/`: `npm run build`, `npm run lint`, `npm test` (os testes de RLS
 ## Documentação
 
 - Contrato da API: `docs/contrato-api.md`
+- Prompt das telas (entrada do front): `docs/PROMPT-TELAS.md`
+- Plano e spec da emissão: `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md` e `docs/superpowers/specs/2026-12-09-praxis-contab-emissao-design.md`
+- Pesquisa da Sefin (verificado e não verificado): `docs/pesquisa-sefin-nfse.md`
 - Handoff (estado atual, decisões, pendências): `docs/HANDOFF.md`
+
+## Testes com banco do módulo `emissao`
+
+Os specs de RLS, repositório, fluxo e controller usam Postgres real. Suba um Postgres descartável numa porta livre (`ss -ltn`), aplique `npm run db:migrate` com `DATABASE_URL_OWNER` e exporte `DATABASE_URL`, `DATABASE_URL_OWNER`, `DATABASE_URL_ADMIN`, `JWT_SECRET`, `EMISSAO_CHAVE_MESTRA` e `PORT`. Rode um arquivo por vez (`npx jest --runInBand <arquivo>`).
 
 ## Testes de contrato da RTC
 

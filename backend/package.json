@@ -1,6 +1,6 @@
 {
   "name": "praxis-contab-backend",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "engines": {
     "node": ">=22.23.0 <23"
   },
