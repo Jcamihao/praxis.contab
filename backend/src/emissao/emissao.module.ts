@@ -17,7 +17,11 @@ import { lerCaSefin } from './infra/sefin/ler-ca-sefin';
 import { ClienteSefinNaoConfigurado } from './infra/sefin/cliente-sefin-nao-configurado';
 import { MontadorDpsNacional } from './infra/dps/montador-dps-nacional';
 import { ValidadorXsdNacional } from './infra/dps/validador-xsd-nacional';
-import { LeitorClientePrisma } from './infra/persistencia/leitor-cliente-prisma';
+import { ClientesService, ConferenciaModule } from '../conferencia';
+import { LeitorClienteConferencia } from './infra/conferencia/leitor-cliente-conferencia';
+import { ConsultarEmissao } from './aplicacao/consultar-emissao';
+import { EmitirNfse } from './aplicacao/emitir-nfse';
+import { EmissoesController } from './http/emissoes.controller';
 import { RepositorioCertificadosPrisma } from './infra/persistencia/repositorio-certificados-prisma';
 import { RepositorioPedidosPrisma } from './infra/persistencia/repositorio-pedidos-prisma';
 import { CalculadorHashSha256 } from './infra/hash/calculador-hash-sha256';
@@ -65,8 +69,8 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
 
 // Unica composicao do modulo: liga as implementacoes as portas. Use cases so recebem dependencias pelo construtor.
 @Module({
-  imports: [ModulosModule],
-  controllers: [CertificadosController],
+  imports: [ModulosModule, ConferenciaModule],
+  controllers: [CertificadosController, EmissoesController],
   providers: [
     {
       provide: PROVEDOR_CHAVE_MESTRA,
@@ -91,9 +95,9 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
     },
     {
       provide: LEITOR_CLIENTE,
-      inject: [TenantPrismaService],
-      useFactory: (tenant: TenantPrismaService): LeitorCliente =>
-        new LeitorClientePrisma(tenant),
+      inject: [ClientesService],
+      useFactory: (clientes: ClientesService): LeitorCliente =>
+        new LeitorClienteConferencia(clientes),
     },
     {
       provide: MONTADOR_DPS,
@@ -183,6 +187,18 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
           serie: SERIE_DPS,
           ambiente: ambienteConfigurado(),
         }),
+    },
+    {
+      provide: EmitirNfse,
+      inject: [LEITOR_CLIENTE, SolicitarEmissao],
+      useFactory: (clientes: LeitorCliente, solicitar: SolicitarEmissao) =>
+        new EmitirNfse(clientes, solicitar),
+    },
+    {
+      provide: ConsultarEmissao,
+      inject: [REPOSITORIO_PEDIDOS],
+      useFactory: (pedidos: RepositorioPedidos) =>
+        new ConsultarEmissao(pedidos),
     },
     {
       provide: ProcessarPedido,

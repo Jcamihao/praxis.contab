@@ -4,7 +4,7 @@ Prompt de entrada para o Claude Code Design, que vai desenhar e implementar o fr
 
 **Como manter:** a cada task do back que exija algo no front, atualizar este arquivo no mesmo ciclo da task (seção da tela, linha no changelog no fim). Task só de back, sem efeito no front, não mexe aqui.
 
-Última atualização: 2026-12-20. Back considerado: núcleo de conferência (Tarefas 0 a 7b) e cofre de certificados (emissão, Tarefa 2). Montador e validador da DPS (emissão, Tarefa 3, parte 1) não têm tela própria.
+Última atualização: 2026-12-21. Back considerado: núcleo de conferência (Tarefas 0 a 7b), cofre de certificados (emissão, Tarefa 2) e rotas de emitir e consultar NFS-e (emissão, Tarefa 6a). Montador, validador, assinador, cliente da Sefin e worker não têm tela própria.
 
 ## 1. Contexto e regras que valem em toda tela
 
@@ -73,9 +73,35 @@ Prompt de entrada para o Claude Code Design, que vai desenhar e implementar o fr
 - Segurança de tela: campo de senha `type=password`, `autocomplete=off`, limpar o campo e a referência ao arquivo logo após o envio. Nunca guardar senha ou PFX no estado persistente, no storage ou em log. O back nunca devolve PFX, senha nem chave.
 - Mostrar a validade e alertar quando faltar pouco para vencer (a regra do limite de dias é decisão de produto, em aberto).
 
-### 2.7 Emissão de NFS-e (ainda sem rotas)
-- O back de emissão tem hoje só: cofre de certificado, montador da DPS e validador XSD. **Não há rota de emitir, consultar nem cancelar.** Não desenhar essas telas em detalhe ainda; este item vira seção quando as tarefas 4 a 8 do plano `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md` expuserem rotas.
-- Escopo já decidido: só NFS-e padrão nacional, para MEI e Simples Nacional.
+### 2.7 Emissão de NFS-e (módulo `emissao`)
+Só aparece se `modulos` inclui `emissao`. Escopo desta primeira entrega: NFS-e padrão nacional, só para clientes **Simples Nacional (CRT 1, incluindo MEI)**. Cliente com outro regime recebe `422 REGIME_NAO_SUPORTADO`: esconder ou desabilitar "Emitir" para ele, com o motivo em texto. Ainda **sem rotas** de baixar XML/PDF, cancelar e pré-visualizar IBS/CBS (próximas tarefas); não desenhar essas ações como funcionais.
+
+**Lista de emissões** (`GET /emissoes?clienteId=&cursor=&limite=`)
+- Mais recente primeiro. Paginação por cursor: botão "carregar mais" usando `proximoCursor` (`null` = última página). `limite` de 1 a 100 (padrão 20). Filtro opcional por cliente.
+- Cada linha traz só: `id`, `clienteId`, `estado`, `serie`, `numeroDps`, `chaveAcesso`, `motivos`, `criadoEm`, `atualizadoEm`. **Não vem** nome do cliente, valor, descrição nem tomador: o nome do cliente se obtém cruzando `clienteId` com `GET /clientes`. Valor e descrição ainda não existem na resposta (lacuna conhecida do back; não inventar na tela).
+- Enquanto houver emissão em `PENDENTE`, `ENVIANDO` ou `INCERTA`, reconsultar com intervalo de alguns segundos (parar ao sair da tela ou quando todas terminarem).
+
+**Nova emissão** (`POST /emissoes`, 202)
+- Cabeçalho `Idempotency-Key` obrigatório: gerar um identificador único (1 a 128 caracteres: letras, números, `_`, `-`) **por tentativa de emissão** e **reusar o mesmo** se o usuário clicar de novo ou se a rede falhar (a repetição devolve o mesmo pedido, `reaproveitado: true`, sem duplicar nota). Gerar outro só quando o usuário editar o formulário. Mesma chave com formulário diferente dá `409 IDEMPOTENCY_KEY_REUTILIZADA`.
+- Campos: cliente (obrigatório, só CRT 1), `simples` `MEI` ou `SN` (o cadastro do cliente não distingue; perguntar), inscrição municipal (opcional), tomador (opcional: documento CPF ou CNPJ, nome, endereço opcional com município IBGE, CEP, logradouro, número, bairro), serviço (código nacional de 6 dígitos, código municipal de 3 dígitos opcional, NBS de 9 dígitos opcional, descrição, valor decimal com ponto e até 2 casas, maior que zero) e competência (data `AAAA-MM-DD`).
+- CNPJ e município do prestador vêm do cadastro do cliente: **não** pedir na tela.
+- O envio exige certificado A1 do cliente vigente. Sem certificado: `404 CERTIFICADO_NAO_CADASTRADO` (levar para a tela do certificado, 2.6). Vencido: `409 CERTIFICADO_VENCIDO`. Em ambos nada é criado e nenhum número é gasto.
+- `422 DPS_INVALIDA` traz `campos` (lista de **nomes** de campo): marcar cada campo no formulário.
+- Após 202, ir para o detalhe da emissão.
+
+**Detalhe da emissão** (`GET /emissoes/:id`)
+Mostrar o estado em linguagem simples (mapeamento obrigatório):
+| Estado | Texto para o usuário | Ação |
+|---|---|---|
+| `PENDENTE` | "Na fila para envio" | aguardar |
+| `ENVIANDO` | "Enviando à Receita" | aguardar |
+| `INCERTA` | "Confirmando com a Receita" (não sabemos se a nota saiu; o sistema confere sozinho antes de tentar de novo) | aguardar; **nunca** oferecer "emitir de novo" |
+| `AUTORIZADA` | "Nota autorizada" + chave de acesso | copiar chave; XML/PDF virão depois |
+| `REJEITADA` | "Recusada pela Receita" + `motivos` | corrigir e criar **nova** emissão (nova `Idempotency-Key`); não reenvia sozinha |
+| `CANCELANDO` / `CANCELADA` | "Cancelando" / "Cancelada" | só quando a tarefa de cancelamento existir |
+- `motivos` são códigos e descrições da Receita: exibir como lista, sem esconder.
+- `404 NAO_ENCONTRADO` (inexistente ou de outro escritório, mesma resposta): tela "não encontrado".
+- Aviso de produto: a primeira entrega roda na **produção restrita** da Receita (ambiente de testes, sem validade jurídica) até o dono liberar produção; mostrar uma faixa "ambiente de testes" quando a configuração indicar (o back ainda não expõe esse dado; tratar como configuração do front por ora).
 
 ## 3. Decisões do dono ainda abertas (afetam as telas)
 
@@ -84,8 +110,11 @@ Prompt de entrada para o Claude Code Design, que vai desenhar e implementar o fr
 3. Regra do estado `simulado` e colunas finais do CSV.
 4. Limite de dias para alertar certificado perto de vencer.
 5. Tratamento de CRT 2 (hoje `pendente`).
+6. Classificação de IBS/CBS (CST e cClassTrib) na emissão: quem informa e em que tela (bloqueia o cálculo pré-emissão, Tarefa 6b).
+7. Quando liberar produção (hoje só produção restrita) e como mostrar o ambiente na tela.
 
 ## 4. Changelog deste arquivo
 
+- 2026-12-21: seção 2.7 (emissão de NFS-e) detalhada a partir das rotas da Tarefa 6a: lista com cursor, nova emissão com `Idempotency-Key`, detalhe com mapeamento de estados.
 - 2026-12-20: stack do front fixada como Angular.
 - 2026-12-20: criação, a partir do contrato e dos controllers existentes (auth, clientes, conferências, certificado).

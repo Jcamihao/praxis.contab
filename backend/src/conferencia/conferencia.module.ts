@@ -29,6 +29,6 @@ import { ConferenciaService, OPCOES_CONFERENCIA } from './conferencia.service';
     // Espera entre as duas tentativas de cálculo quando a calculadora está fora do ar.
     { provide: OPCOES_CONFERENCIA, useValue: { esperaRetryMs: 1000 } },
   ],
-  exports: [ConferenciaService],
+  exports: [ConferenciaService, ClientesService],
 })
 export class ConferenciaModule {}

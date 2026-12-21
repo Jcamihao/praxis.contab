@@ -170,6 +170,22 @@ export class DadosPedidoCorrompidos extends ErroDominio {
   }
 }
 
+export class RegimeNaoSuportado extends ErroDominio {
+  readonly codigo = 'REGIME_NAO_SUPORTADO';
+
+  constructor() {
+    super('Regime tributario do cliente nao suportado: so Simples Nacional');
+  }
+}
+
+export class CursorInvalido extends ErroDominio {
+  readonly codigo = 'CURSOR_INVALIDO';
+
+  constructor() {
+    super('Cursor de paginacao invalido');
+  }
+}
+
 export class CertificadoNaoCadastrado extends ErroDominio {
   readonly codigo = 'CERTIFICADO_NAO_CADASTRADO';
 
