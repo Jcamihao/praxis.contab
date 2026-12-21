@@ -1,11 +1,12 @@
 import { validarDps } from '../../dominio/dps';
 import type { DadosDps } from '../../dominio/dps';
 import type { MontadorDps } from '../../dominio/portas/montador-dps';
+import { montarIdDps } from '../../dominio/valores/id-dps';
+import { NumeroDps, Serie } from '../../dominio/valores/numero-dps';
 
 const NAMESPACE_NFSE = 'http://www.sped.fazenda.gov.br/nfse';
 const VERSAO_LEIAUTE = '1.02';
 const VERSAO_APLICATIVO = 'praxis.contab-1';
-const TIPO_INSCRICAO_CNPJ = '2';
 const TP_EMIT_PRESTADOR = '1';
 const FIN_NFSE_REGULAR = '0';
 const IND_DEST_PROPRIO_TOMADOR = '0';
@@ -36,14 +37,12 @@ export class MontadorDpsNacional implements MontadorDps {
 }
 
 function idDps(d: DadosDps): string {
-  return [
-    'DPS',
-    String(d.prestador.municipio),
-    TIPO_INSCRICAO_CNPJ,
-    d.prestador.cnpj,
-    d.serie.padStart(5, '0'),
-    String(d.numero).padStart(15, '0'),
-  ].join('');
+  return montarIdDps({
+    municipio: d.prestador.municipio,
+    cnpj: d.prestador.cnpj,
+    serie: Serie.de(d.serie),
+    numero: NumeroDps.de(d.numero),
+  });
 }
 
 function infDps(d: DadosDps): string {

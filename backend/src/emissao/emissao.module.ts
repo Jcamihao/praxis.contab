@@ -19,10 +19,16 @@ import { MontadorDpsNacional } from './infra/dps/montador-dps-nacional';
 import { ValidadorXsdNacional } from './infra/dps/validador-xsd-nacional';
 import { LeitorClientePrisma } from './infra/persistencia/leitor-cliente-prisma';
 import { RepositorioCertificadosPrisma } from './infra/persistencia/repositorio-certificados-prisma';
+import { RepositorioPedidosPrisma } from './infra/persistencia/repositorio-pedidos-prisma';
+import { CalculadorHashSha256 } from './infra/hash/calculador-hash-sha256';
+import { SolicitarEmissao } from './aplicacao/solicitar-emissao';
+import { ProcessarPedido } from './aplicacao/processar-pedido';
+import { LacoEmissao } from './infra/worker/laco-emissao';
 import { CertificadosController } from './http/certificados.controller';
 import {
   ASSINADOR_XML,
   CIFRADOR_SEGREDO,
+  CALCULADOR_HASH,
   CLIENTE_SEFIN,
   LEITOR_CERTIFICADO,
   LEITOR_CLIENTE,
@@ -30,6 +36,7 @@ import {
   PROVEDOR_CHAVE_MESTRA,
   RELOGIO,
   REPOSITORIO_CERTIFICADOS,
+  REPOSITORIO_PEDIDOS,
   VALIDADOR_XSD,
 } from './tokens';
 import type { ProvedorChaveMestra } from './dominio/portas/provedor-chave-mestra';
@@ -42,6 +49,19 @@ import type { MontadorDps } from './dominio/portas/montador-dps';
 import type { ValidadorXsd } from './dominio/portas/validador-xsd';
 import type { AssinadorXml } from './dominio/portas/assinador-xml';
 import type { ClienteSefin } from './dominio/portas/cliente-sefin';
+import type { CalculadorHash } from './dominio/portas/calculador-hash';
+import type { RepositorioPedidos } from './dominio/portas/repositorio-pedidos';
+
+// Lease: tempo que um worker tem para processar um pedido reivindicado antes de outro poder pega-lo.
+const LEASE_REIVINDICACAO_MS = 120_000;
+// Pior caso do envio: timeout 30 s x 3 chamadas + 2 esperas de 429 de ate 30 s = 150 s. 300 s tem folga.
+const BLOQUEIO_ENVIO_MS = 300_000;
+const MAXIMO_TENTATIVAS_LOCAIS = 5;
+const SERIE_DPS = '1';
+
+function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
+  return validarEnv().EMISSAO_AMBIENTE ?? 'PRODUCAO_RESTRITA';
+}
 
 // Unica composicao do modulo: liga as implementacoes as portas. Use cases so recebem dependencias pelo construtor.
 @Module({
@@ -131,6 +151,84 @@ import type { ClienteSefin } from './dominio/portas/cliente-sefin';
         if (baseUrl === undefined) return new ClienteSefinNaoConfigurado();
         const ca = caminhoCa === undefined ? undefined : lerCaSefin(caminhoCa);
         return new ClienteSefinHttp(cofre, { baseUrl, ca });
+      },
+    },
+    {
+      provide: CALCULADOR_HASH,
+      useFactory: (): CalculadorHash => new CalculadorHashSha256(),
+    },
+    {
+      provide: REPOSITORIO_PEDIDOS,
+      inject: [TenantPrismaService],
+      useFactory: (tenant: TenantPrismaService): RepositorioPedidos =>
+        new RepositorioPedidosPrisma(tenant, LEASE_REIVINDICACAO_MS),
+    },
+    {
+      provide: SolicitarEmissao,
+      inject: [
+        LEITOR_CLIENTE,
+        REPOSITORIO_CERTIFICADOS,
+        REPOSITORIO_PEDIDOS,
+        CALCULADOR_HASH,
+        RELOGIO,
+      ],
+      useFactory: (
+        clientes: LeitorCliente,
+        certificados: RepositorioCertificados,
+        pedidos: RepositorioPedidos,
+        hash: CalculadorHash,
+        relogio: Relogio,
+      ) =>
+        new SolicitarEmissao(clientes, certificados, pedidos, hash, relogio, {
+          serie: SERIE_DPS,
+          ambiente: ambienteConfigurado(),
+        }),
+    },
+    {
+      provide: ProcessarPedido,
+      inject: [
+        REPOSITORIO_PEDIDOS,
+        MONTADOR_DPS,
+        VALIDADOR_XSD,
+        ASSINADOR_XML,
+        CLIENTE_SEFIN,
+        RELOGIO,
+      ],
+      useFactory: (
+        pedidos: RepositorioPedidos,
+        montador: MontadorDps,
+        validador: ValidadorXsd,
+        assinador: AssinadorXml,
+        sefin: ClienteSefin,
+        relogio: Relogio,
+      ) =>
+        new ProcessarPedido(
+          pedidos,
+          montador,
+          validador,
+          assinador,
+          sefin,
+          relogio,
+          {
+            ambiente: ambienteConfigurado(),
+            bloqueioMs: BLOQUEIO_ENVIO_MS,
+            maximoTentativasLocais: MAXIMO_TENTATIVAS_LOCAIS,
+          },
+        ),
+    },
+    {
+      provide: LacoEmissao,
+      inject: [REPOSITORIO_PEDIDOS, ProcessarPedido, RELOGIO],
+      useFactory: (
+        pedidos: RepositorioPedidos,
+        processar: ProcessarPedido,
+        relogio: Relogio,
+      ) => {
+        const intervalo = validarEnv().EMISSAO_WORKER_INTERVALO_MS;
+        return new LacoEmissao(pedidos, processar, relogio, {
+          ligado: intervalo !== undefined,
+          intervaloMs: intervalo ?? 0,
+        });
       },
     },
   ],

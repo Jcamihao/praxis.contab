@@ -190,8 +190,10 @@ model EmissaoPedido {
   numeroDps          BigInt
   dados              Json
   tentativas         Int                @default(0)
+  tentativasLocais   Int                @default(0)
   proximaTentativaEm DateTime?
   bloqueadoAte       DateTime?
+  reivindicadoAte    DateTime?
   chaveAcesso        String?
   motivos            String[]           @default([])
   criadoEm           DateTime           @default(now())
@@ -201,6 +203,7 @@ model EmissaoPedido {
 
   @@unique([escritorioId, chaveIdempotencia])
   @@unique([id, escritorioId])
+  @@index([estado, proximaTentativaEm, bloqueadoAte])
 }
 
 // XML autorizado ou PDF de um pedido. Sem DELETE: documento fiscal nao se apaga.

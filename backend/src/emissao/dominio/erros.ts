@@ -96,6 +96,80 @@ export class AssinaturaFalhou extends ErroDominio {
   }
 }
 
+export class ChaveIdempotenciaInvalida extends ErroDominio {
+  readonly codigo = 'CHAVE_IDEMPOTENCIA_INVALIDA';
+
+  constructor() {
+    super(
+      'Chave de idempotencia invalida: use de 1 a 128 letras, numeros, _ ou -',
+    );
+  }
+}
+
+export class IdempotencyKeyReutilizada extends ErroDominio {
+  readonly codigo = 'IDEMPOTENCY_KEY_REUTILIZADA';
+
+  constructor() {
+    super('Chave de idempotencia ja usada com outro conteudo');
+  }
+}
+
+export class PedidoNaoEncontrado extends ErroDominio {
+  readonly codigo = 'PEDIDO_NAO_ENCONTRADO';
+
+  constructor() {
+    super('Pedido nao encontrado');
+  }
+}
+
+export class ClienteNaoEncontrado extends ErroDominio {
+  readonly codigo = 'CLIENTE_NAO_ENCONTRADO';
+
+  constructor() {
+    super('Cliente nao encontrado');
+  }
+}
+
+export class PrestadorDiferenteDoCliente extends ErroDominio {
+  readonly codigo = 'PRESTADOR_DIFERENTE_DO_CLIENTE';
+
+  constructor() {
+    super('O prestador da DPS nao e o cliente autenticado');
+  }
+}
+
+export class TransicaoInvalida extends ErroDominio {
+  readonly codigo = 'TRANSICAO_INVALIDA';
+
+  constructor() {
+    super('Transicao de estado do pedido invalida');
+  }
+}
+
+export class NumeroDpsInvalido extends ErroDominio {
+  readonly codigo = 'NUMERO_DPS_INVALIDO';
+
+  constructor() {
+    super('Numero da DPS fora da faixa do layout');
+  }
+}
+
+export class SerieInvalida extends ErroDominio {
+  readonly codigo = 'SERIE_INVALIDA';
+
+  constructor() {
+    super('Serie da DPS fora do layout');
+  }
+}
+
+export class DadosPedidoCorrompidos extends ErroDominio {
+  readonly codigo = 'DADOS_PEDIDO_CORROMPIDOS';
+
+  constructor() {
+    super('Dados do pedido armazenados em forma inesperada');
+  }
+}
+
 export class CertificadoNaoCadastrado extends ErroDominio {
   readonly codigo = 'CERTIFICADO_NAO_CADASTRADO';
 

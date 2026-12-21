@@ -1,6 +1,6 @@
-// UNICO lugar do codigo com set_config. Contexto de tenant = transacao interativa com
-// set_config LOCAL (is_local = true): some no COMMIT/ROLLBACK e nao vaza para a proxima
-// requisicao que pegar a mesma conexao do pool.
+// UNICOS lugares do codigo com set_config: 'app.current_escritorio_id' (comEscritorio) e
+// 'app.modo_worker' (comModoWorker). Contexto = transacao interativa com set_config LOCAL
+// (is_local = true): some no COMMIT/ROLLBACK e nao vaza para a proxima requisicao do pool.
 // Dentro de `fn`: so banco via `tx`. Sem I/O de rede (segura a conexao e estoura o timeout)
 // e sem `comEscritorio`/`comLogin` aninhado (abriria outra transacao, sem o contexto).
 import { Inject, Injectable } from '@nestjs/common';
@@ -23,6 +23,15 @@ export class TenantPrismaService {
     }
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT set_config('app.current_escritorio_id', ${escritorioId}, true)`;
+      return fn(tx);
+    }, OPCOES_TX);
+  }
+
+  // Modo worker: so SELECT em EmissaoPedido de todos os escritorios (policy modo_worker_leitura).
+  // Usar so para descobrir trabalho; qualquer escrita volta por comEscritorio.
+  comModoWorker<T>(fn: Fn<T>): Promise<T> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT set_config('app.modo_worker', 'on', true)`;
       return fn(tx);
     }, OPCOES_TX);
   }
