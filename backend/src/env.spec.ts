@@ -176,3 +176,50 @@ describe('EMISSAO_SEFIN_CA', () => {
     ).toBe('/etc/ca.pem');
   });
 });
+
+describe('EMISSAO_AMBIENTE', () => {
+  it('e opcional: ausente fica undefined', () => {
+    expect(validarEnv({ ...ambienteValido }).EMISSAO_AMBIENTE).toBeUndefined();
+  });
+
+  it('aceita PRODUCAO e PRODUCAO_RESTRITA', () => {
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_AMBIENTE: 'PRODUCAO' })
+        .EMISSAO_AMBIENTE,
+    ).toBe('PRODUCAO');
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_AMBIENTE: 'PRODUCAO_RESTRITA' })
+        .EMISSAO_AMBIENTE,
+    ).toBe('PRODUCAO_RESTRITA');
+  });
+
+  it('rejeita outro valor citando so o nome da variavel', () => {
+    expect(() =>
+      validarEnv({ ...ambienteValido, EMISSAO_AMBIENTE: 'teste' }),
+    ).toThrow(/EMISSAO_AMBIENTE/);
+  });
+});
+
+describe('EMISSAO_WORKER_INTERVALO_MS', () => {
+  it('ausente fica undefined (worker desligado)', () => {
+    expect(
+      validarEnv({ ...ambienteValido }).EMISSAO_WORKER_INTERVALO_MS,
+    ).toBeUndefined();
+  });
+
+  it('aceita inteiro maior que zero e converte para numero', () => {
+    expect(
+      validarEnv({ ...ambienteValido, EMISSAO_WORKER_INTERVALO_MS: '5000' })
+        .EMISSAO_WORKER_INTERVALO_MS,
+    ).toBe(5000);
+  });
+
+  it.each(['0', '-1', '1.5', 'abc', '3600001', '99999999999'])(
+    'rejeita "%s"',
+    (valor) => {
+      expect(() =>
+        validarEnv({ ...ambienteValido, EMISSAO_WORKER_INTERVALO_MS: valor }),
+      ).toThrow(/EMISSAO_WORKER_INTERVALO_MS/);
+    },
+  );
+});

@@ -16,9 +16,15 @@ export interface Env {
   EMISSAO_SEFIN_URL?: string;
   // Opcional: caminho de um arquivo PEM com as ACs que assinam o certificado da Sefin (cadeia ICP-Brasil).
   EMISSAO_SEFIN_CA?: string;
+  // Opcional: ambiente da DPS. Padrao PRODUCAO_RESTRITA (homologacao da Sefin).
+  EMISSAO_AMBIENTE?: 'PRODUCAO' | 'PRODUCAO_RESTRITA';
+  // Opcional: intervalo do worker de emissao em ms. Ausente = worker desligado.
+  EMISSAO_WORKER_INTERVALO_MS?: number;
 }
 
 const TAMANHO_MINIMO_JWT_SECRET = 32;
+// Acima de 2^31-1 o setTimeout dispara na hora (laco em espiral); 1 h ja e folga de sobra.
+const INTERVALO_WORKER_MAXIMO_MS = 3_600_000;
 const TAMANHO_CHAVE_MESTRA = 32;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -53,6 +59,10 @@ function ehUrlHttps(valor: string): boolean {
   } catch {
     return false;
   }
+}
+
+function ehInteiroPositivo(valor: string): boolean {
+  return /^\d+$/.test(valor) && Number(valor) > 0;
 }
 
 function ehPortaValida(valor: string): boolean {
@@ -135,6 +145,31 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
       ? sefinCaBruta.trim()
       : undefined;
 
+  const ambienteBruto = origem.EMISSAO_AMBIENTE;
+  let EMISSAO_AMBIENTE: Env['EMISSAO_AMBIENTE'];
+  if (ambienteBruto === 'PRODUCAO' || ambienteBruto === 'PRODUCAO_RESTRITA') {
+    EMISSAO_AMBIENTE = ambienteBruto;
+  } else if (ambienteBruto !== undefined && ambienteBruto !== '') {
+    problemas.push(
+      'EMISSAO_AMBIENTE (precisa ser PRODUCAO ou PRODUCAO_RESTRITA)',
+    );
+  }
+
+  const intervaloBruto = origem.EMISSAO_WORKER_INTERVALO_MS;
+  let EMISSAO_WORKER_INTERVALO_MS: number | undefined;
+  if (intervaloBruto !== undefined && intervaloBruto !== '') {
+    if (
+      ehInteiroPositivo(intervaloBruto) &&
+      Number(intervaloBruto) <= INTERVALO_WORKER_MAXIMO_MS
+    ) {
+      EMISSAO_WORKER_INTERVALO_MS = Number(intervaloBruto);
+    } else {
+      problemas.push(
+        'EMISSAO_WORKER_INTERVALO_MS (precisa ser inteiro entre 1 e 3600000)',
+      );
+    }
+  }
+
   // Origem do front aceita no CSRF. Padrao de dev; em producao deve vir preenchida.
   const corsBruto = origem.CORS_ORIGIN;
   let CORS_ORIGIN = 'http://localhost:4200';
@@ -170,5 +205,7 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     EMISSAO_CHAVE_MESTRA,
     EMISSAO_SEFIN_URL,
     EMISSAO_SEFIN_CA,
+    EMISSAO_AMBIENTE,
+    EMISSAO_WORKER_INTERVALO_MS,
   };
 }
