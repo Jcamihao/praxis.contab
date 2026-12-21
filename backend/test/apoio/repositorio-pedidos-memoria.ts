@@ -133,6 +133,7 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
       numeroDps,
       dados: novo.dados,
       tentativas: 0,
+      tentativasLocais: 0,
       proximaTentativaEm: null,
       bloqueadoAte: null,
       chaveAcesso: null,
@@ -176,6 +177,7 @@ function aplicarPatch(pedido: Pedido, patch: PatchPedido): Pedido {
   return {
     ...pedido,
     tentativas: patch.tentativas ?? pedido.tentativas,
+    tentativasLocais: patch.tentativasLocais ?? pedido.tentativasLocais,
     proximaTentativaEm:
       patch.proximaTentativaEm !== undefined
         ? patch.proximaTentativaEm

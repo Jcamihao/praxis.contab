@@ -262,14 +262,15 @@ describe('ProcessarPedido', () => {
 
     await executar(c);
     expect(pedidoDe(c).estado).toBe('PENDENTE');
-    expect(pedidoDe(c).tentativas).toBe(1);
+    expect(pedidoDe(c).tentativasLocais).toBe(1);
+    expect(pedidoDe(c).tentativas).toBe(0);
     expect(pedidoDe(c).proximaTentativaEm).toEqual(
       new Date(somaMs(AGORA, 60_000)),
     );
 
     c.relogio.avancar(DUAS_HORAS);
     await executar(c);
-    expect(pedidoDe(c).tentativas).toBe(2);
+    expect(pedidoDe(c).tentativasLocais).toBe(2);
     expect(pedidoDe(c).proximaTentativaEm).toEqual(
       new Date(somaMs(AGORA, DUAS_HORAS + 120_000)),
     );

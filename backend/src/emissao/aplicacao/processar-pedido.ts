@@ -115,12 +115,12 @@ export class ProcessarPedido {
       );
       return;
     }
-    const tentativas = pedido.tentativas + 1;
+    const tentativasLocais = pedido.tentativasLocais + 1;
     await this.pedidos.reagendar(pedido.escritorioId, pedido.id, 'PENDENTE', {
-      tentativas,
-      proximaTentativaEm: backoff(tentativas, agora),
+      tentativasLocais,
+      proximaTentativaEm: backoff(tentativasLocais, agora),
     });
-    if (tentativas >= this.config.maximoTentativasLocais) {
+    if (tentativasLocais >= this.config.maximoTentativasLocais) {
       await this.pedidos.transitar(
         pedido.escritorioId,
         pedido.id,

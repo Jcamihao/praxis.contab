@@ -17,6 +17,7 @@ export type Pedido = {
   numeroDps: number;
   dados: DadosNota;
   tentativas: number;
+  tentativasLocais: number;
   proximaTentativaEm: Date | null;
   bloqueadoAte: Date | null;
   chaveAcesso: string | null;
@@ -25,6 +26,7 @@ export type Pedido = {
 
 export type PatchPedido = {
   tentativas?: number;
+  tentativasLocais?: number;
   proximaTentativaEm?: Date | null;
   bloqueadoAte?: Date | null;
   chaveAcesso?: string;

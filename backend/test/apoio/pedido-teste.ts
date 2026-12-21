@@ -28,6 +28,7 @@ export function pedidoTeste(sobrescrito: Partial<Pedido> = {}): Pedido {
     numeroDps: 1,
     dados: dadosNotaTeste(),
     tentativas: 0,
+    tentativasLocais: 0,
     proximaTentativaEm: null,
     bloqueadoAte: null,
     chaveAcesso: null,

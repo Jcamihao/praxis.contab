@@ -162,6 +162,14 @@ export class SerieInvalida extends ErroDominio {
   }
 }
 
+export class DadosPedidoCorrompidos extends ErroDominio {
+  readonly codigo = 'DADOS_PEDIDO_CORROMPIDOS';
+
+  constructor() {
+    super('Dados do pedido armazenados em forma inesperada');
+  }
+}
+
 export class CertificadoNaoCadastrado extends ErroDominio {
   readonly codigo = 'CERTIFICADO_NAO_CADASTRADO';
 
