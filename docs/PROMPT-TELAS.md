@@ -74,7 +74,7 @@ Prompt de entrada para o Claude Code Design, que vai desenhar e implementar o fr
 - Mostrar a validade e alertar quando faltar pouco para vencer (a regra do limite de dias é decisão de produto, em aberto).
 
 ### 2.7 Emissão de NFS-e (módulo `emissao`)
-Só aparece se `modulos` inclui `emissao`. Escopo desta primeira entrega: NFS-e padrão nacional, só para clientes **Simples Nacional (CRT 1, incluindo MEI)**. Cliente com outro regime recebe `422 REGIME_NAO_SUPORTADO`: esconder ou desabilitar "Emitir" para ele, com o motivo em texto. Ainda **sem rotas** de baixar XML/PDF, cancelar e pré-visualizar IBS/CBS (próximas tarefas); não desenhar essas ações como funcionais.
+Só aparece se `modulos` inclui `emissao`. Escopo desta primeira entrega: NFS-e padrão nacional, só para clientes **Simples Nacional (CRT 1, incluindo MEI)**. Cliente com outro regime recebe `422 REGIME_NAO_SUPORTADO`: esconder ou desabilitar "Emitir" para ele, com o motivo em texto. Rotas de **baixar XML/PDF já existem** (bloco "Documentos" abaixo); ainda **sem rotas** de cancelar e pré-visualizar IBS/CBS (próximas tarefas); não desenhar essas ações como funcionais.
 
 **Lista de emissões** (`GET /emissoes?clienteId=&cursor=&limite=`)
 - Mais recente primeiro. Paginação por cursor: botão "carregar mais" usando `proximoCursor` (`null` = última página). `limite` de 1 a 100 (padrão 20). Filtro opcional por cliente.
@@ -96,12 +96,18 @@ Mostrar o estado em linguagem simples (mapeamento obrigatório):
 | `PENDENTE` | "Na fila para envio" | aguardar |
 | `ENVIANDO` | "Enviando à Receita" | aguardar |
 | `INCERTA` | "Confirmando com a Receita" (não sabemos se a nota saiu; o sistema confere sozinho antes de tentar de novo) | aguardar; **nunca** oferecer "emitir de novo" |
-| `AUTORIZADA` | "Nota autorizada" + chave de acesso | copiar chave; XML/PDF virão depois |
+| `AUTORIZADA` | "Nota autorizada" + chave de acesso | copiar chave; baixar XML/PDF (bloco "Documentos") |
 | `REJEITADA` | "Recusada pela Receita" + `motivos` | corrigir e criar **nova** emissão (nova `Idempotency-Key`); não reenvia sozinha |
-| `CANCELANDO` / `CANCELADA` | "Cancelando" / "Cancelada" | só quando a tarefa de cancelamento existir |
+| `CANCELANDO` / `CANCELADA` | "Cancelando" / "Cancelada" | baixar XML/PDF continua disponível (o PDF de cancelada sai com o canhoto "CANCELADA"); ação de cancelar só quando a tarefa de cancelamento existir |
 - `motivos` são códigos e descrições da Receita: exibir como lista, sem esconder.
 - `404 NAO_ENCONTRADO` (inexistente ou de outro escritório, mesma resposta): tela "não encontrado".
 - Aviso de produto: a primeira entrega roda na **produção restrita** da Receita (ambiente de testes, sem validade jurídica) até o dono liberar produção; mostrar uma faixa "ambiente de testes" quando a configuração indicar (o back ainda não expõe esse dado; tratar como configuração do front por ora).
+
+**Documentos da emissão** (`GET /emissoes/:id/documentos/xml` e `GET /emissoes/:id/documentos/pdf`)
+- Só `xml` e `pdf` em minúsculas; qualquer outro tipo é `404 NAO_ENCONTRADO` (mesma resposta de pedido inexistente ou de outro escritório).
+- Disponíveis em `AUTORIZADA` e `CANCELADA`. Nos demais estados: `409 CONFLITO` ("documento indisponível") — esconder os botões nesses estados em vez de mostrar erro.
+- Resposta: o binário com `Content-Disposition: attachment` (nome derivado da chave de acesso). Baixar com `fetch` + `blob` mantendo cookie, ou abrir em aba autenticada; não montar o nome no front.
+- O PDF é gerado sob demanda na primeira vez: a primeira chamada pode demorar alguns segundos (mostrar "gerando PDF…"). Se o gerador estiver fora: `502 GERACAO_PDF_FALHOU` ou `503 GERADOR_PDF_NAO_CONFIGURADO` — oferecer "tentar de novo"; a nota continua autorizada, nada se perde. O XML nunca depende do gerador.
 
 ## 3. Decisões do dono ainda abertas (afetam as telas)
 
@@ -115,6 +121,7 @@ Mostrar o estado em linguagem simples (mapeamento obrigatório):
 
 ## 4. Changelog deste arquivo
 
+- 2026-12-22: seção 2.7 ganha o bloco "Documentos da emissão" (baixar XML e PDF — Tarefa 7) e as linhas AUTORIZADA/CANCELADA da tabela de estados passam a oferecer o download.
 - 2026-12-21: seção 2.7 (emissão de NFS-e) detalhada a partir das rotas da Tarefa 6a: lista com cursor, nova emissão com `Idempotency-Key`, detalhe com mapeamento de estados.
 - 2026-12-20: stack do front fixada como Angular.
 - 2026-12-20: criação, a partir do contrato e dos controllers existentes (auth, clientes, conferências, certificado).

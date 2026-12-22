@@ -2,13 +2,16 @@
 
 Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando o estado mudar de forma relevante, atualizar aqui e commitar junto.
 
-## Ponto de retomada imediato (atualizado em 2026-12-21)
+## Ponto de retomada imediato (atualizado em 2026-12-22)
 
 - **Versão 0.2.0** (tag `v0.2.0`, ver `CHANGELOG.md`). `develop` e a tag enviadas ao GitHub em 2026-12-21, a pedido do dono. A `master` do remoto só tem o commit inicial: o merge da `develop` na `master` não foi feito (só com pedido explícito do dono). As branches de trabalho continuam só locais.
 
-- **Branch:** `develop`, sem branch de trabalho aberta. As branches `feat/emissao-dps-xsd-assinatura`, `feat/emissao-cliente-sefin`, `feat/emissao-solicitar-emissao`, `feat/emissao-api-emitir` e `chore/release-0.2.0` existem só local, já mergeadas.
+- **Branch de trabalho:** `feat/emissao-documentos` (tipo: feat, base: develop atualizada `00fd268`, NÃO está no remoto — nada é enviado sem pedido). Tarefa 7 (baixar XML e PDF) pronta nela: rotas `GET /emissoes/:id/documentos/xml|pdf`, PDF pelo gerador oficial Go em Docker (tag 1.0.0, commit `8d79e6b` verificados no build). Verde em 2026-12-22 (eu): baixar-documento 9/9, gerador-pdf 6/6, repositorio-documentos-prisma 4/4, emissoes.controller 31/31, filtro 15/15, camadas 18/18, env 30/30, chave-mestra-env 12/12; `tsc --noEmit`, `nest build` e eslint limpos. Mutantes: flag de cancelada e regex do nome de arquivo — ambos mortos. NÃO verificado: build da imagem `infra/danfse` (não construí por máquina leve; receita é a do Dockerfile oficial do repo, com verificação de commit), PDF real renderizado pelo serviço Go, e PDF de cancelada com canhoto (stc=2) só verificado no contrato da URL.
+- **Próximo passo:** **Tarefa 8** (cancelamento: evento de cancelamento + transição AUTORIZADA→CANCELANDO→CANCELADA), que destrava a linha CANCELADA da tela. Tarefa 6b segue bloqueada pela decisão 6 (IBS/CBS).
+
+- **Branch:** `feat/emissao-documentos` (Tarefa 7), aberta da `develop` em 2026-12-22. As branches `feat/emissao-dps-xsd-assinatura`, `feat/emissao-cliente-sefin`, `feat/emissao-solicitar-emissao`, `feat/emissao-api-emitir` e `chore/release-0.2.0` existem só local, já mergeadas.
 - **Divisão de trabalho (dono, 2026-12-20):** eu faço só o backend. O front será feito depois pelo Claude Code Design, em **Angular**, a partir de `docs/PROMPT-TELAS.md`. Toda task que exija algo no front atualiza esse arquivo (seção da tela, changelog e data).
-- **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 5 e 6a prontas em `develop`.
+- **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 5 e 6a prontas em `develop`; Tarefa 7 (baixar XML e PDF) pronta na branch `feat/emissao-documentos`, aguardando merge.
   - T1 fundação e T2 cofre de certificados A1: ver seção 6.
   - **T3 (2026-12-20):** `MontadorDpsNacional` (leiaute 1.02), `ValidadorXsdNacional` (xmllint-wasm contra `backend/vendor/xsd-sefin/1.02`, hash em `FONTE.md`) e `AssinadorXmlDsig` (xml-crypto). Portas `MontadorDps`, `ValidadorXsd` (assíncrono), `AssinadorXml`. Rejeita DOCTYPE, comentário, CDATA e mais de um `infDPS` antes de abrir o cofre.
   - **T4 (2026-12-20):** porta `ClienteSefin` (`enviarDps`, `consultarPorDps`, `enviarEvento(chaveAcesso, xmlAssinado, c)`; a ordem difere do plano). Implementação em `backend/src/emissao/infra/sefin/`: `CanalMtls` (Agent novo por chamada, material do cofre sempre limpo), classificador (timeout/5xx/ilegível = `INCERTA`, nunca `REJEITADA`; 429 respeita `Retry-After` sem abrir o disjuntor; 401/403 = `REJEITADA` com `ACESSO_NEGADO`), disjuntor próprio, `protocolo-sefin.ts` (único lugar com campos e caminhos do fio). Variáveis: `EMISSAO_SEFIN_URL` (https) e `EMISSAO_SEFIN_CA` (caminho de PEM com as ACs). Sem a URL, `ClienteSefinNaoConfigurado` falha só no uso. Sefin falsa HTTPS em `backend/test/sefin-falsa.ts`. Revisado por sonnet (7 defeitos corrigidos).
@@ -23,7 +26,7 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
   - Só cliente CRT 1 emite; o cadastro aceita CRT 1, 2 e 3 (MEI = CRT 1 aqui). Cliente com CRT diferente recebe 422 `REGIME_NAO_SUPORTADO`.
   - O resumo do pedido não traz valor, descrição nem tomador (lacuna conhecida para as telas).
   - O interceptor de upload do certificado não remove o arquivo temporário se o cliente cancelar a resposta depois do upload (risco baixo; um `finalize` resolveria).
-  - Rotas ainda não existem para baixar XML/PDF, cancelar nem pré-visualizar IBS/CBS.
+  - Rotas ainda não existem para cancelar nem pré-visualizar IBS/CBS (baixar XML/PDF já existe na branch `feat/emissao-documentos`).
   - Pedido com `dados` corrompido no banco vira `DadosPedidoCorrompidos` e é reivindicado de novo a cada 120 s, sem estado terminal nem alarme. Decidir antes de ligar o worker em produção.
   - INCERTA não tem teto de tentativas de consulta (backoff máximo de 1 h). `tentativas` em INCERTA conta consultas e só serve ao backoff.
   - A listagem de escritórios em modo worker usa `ORDER BY random() LIMIT 50`; o plano da consulta com volume real não foi medido.
@@ -59,11 +62,11 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 ### Branch de trabalho
 
-- **Branch atual:** `develop`, sem branch de trabalho aberta. `feat/api-conferencia` (Tarefas 7 e 7b) foi mergeada em `develop` (merge `df71780`) e apagada em 2026-12-09.
-- **Tipo:** não se aplica
-- **Base:** `develop` (tem as Tarefas 0 a 7b; merge `1c50bf2`)
+- **Branch atual:** `feat/emissao-documentos` (Tarefa 7: baixar XML e PDF).
+- **Tipo:** feat
+- **Base:** `develop` em `00fd268` (2026-12-21)
 - **No remoto:** sem remoto, nada enviado.
-- **Confirmação no início da sessão:** `git branch --show-current` deve dar `develop` (ou a branch da tarefa aberta). Se divergir, avisar antes de qualquer commit.
+- **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/emissao-documentos` (ou a branch da tarefa aberta). Se divergir, avisar antes de qualquer commit.
 
 ### Últimos commits relevantes
 
@@ -117,6 +120,7 @@ npm run start:dev
 
 - Variáveis (só os nomes; valores no `.env.example` são de dev): `DATABASE_URL` (praxis_app, runtime, sujeito a RLS), `DATABASE_URL_OWNER` (praxis_owner, só migrations e preparo de teste), `PORT`, `RTC_REGIME_REGULAR_URL`, `RTC_SIMPLES_NACIONAL_URL`, `JWT_SECRET` (mínimo 32 caracteres), `CORS_ORIGIN` (opcional, padrão `http://localhost:4200`; origem aceita no CSRF), `COOKIE_SECURE` (opcional, `true`/`false`, padrão `false`).
 - Cofre de certificados (módulo emissão): `EMISSAO_CHAVE_MESTRA` (base64 de 32 bytes, só no ambiente do runtime). `DATABASE_URL_ADMIN` é uma role com `BYPASSRLS` usada SÓ pelos testes do cofre e pelo comando de rotação da chave mestra (`backend/scripts/rotacionar-chave-mestra.ts`, rodado à mão com `EMISSAO_CHAVE_MESTRA`, `EMISSAO_CHAVE_MESTRA_NOVA` e `--confirmar`; sem a flag só mostra os identificadores das duas chaves). Nenhuma rota nem módulo do app importa esse script. A migration NÃO cria essa role: em produção o dono cria uma role dedicada (`CREATE ROLE ... BYPASSRLS LOGIN`) com `GRANT SELECT, UPDATE ON "EmissaoCertificado"` e a usa só durante a rotação. Nunca configurar `DATABASE_URL_ADMIN` no serviço que roda a API.
+- PDF/DANFSe (Tarefa 7): `EMISSAO_DANFSE_URL` (opcional; ausente = baixar PDF responde 503). Em dev: `docker compose up -d danfse` sobe o gerador oficial em `127.0.0.1:8090` (build do `infra/danfse/Dockerfile`, que confere tag e commit no build). Testes HTTP nunca chamam o serviço: o spec substitui o `GERADOR_PDF` por um fake.
 - Migrations: `npm run db:migrate` (usa `DATABASE_URL_OWNER` via `directUrl`). Cliente Prisma: `npm run db:generate`.
 - Testes de RLS (`src/prisma/rls.spec.ts`): exigem o banco do compose no ar e migrado. Sem banco ou sem as variáveis, FALHAM (nada de skip). Passo a passo no `app/README.md`, seção "Testes de RLS".
 - Se faltar ou for inválida, a subida para com mensagem listando **só os nomes** das variáveis com problema.
