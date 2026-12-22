@@ -6,12 +6,12 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 - **Versão 0.2.0** (tag `v0.2.0`, ver `CHANGELOG.md`). `develop` e a tag enviadas ao GitHub em 2026-12-21, a pedido do dono. A `master` do remoto só tem o commit inicial: o merge da `develop` na `master` não foi feito (só com pedido explícito do dono). As branches de trabalho continuam só locais.
 
-- **Branch de trabalho:** `feat/emissao-documentos` (tipo: feat, base: develop atualizada `00fd268`, NÃO está no remoto — nada é enviado sem pedido). Tarefa 7 (baixar XML e PDF) pronta nela: rotas `GET /emissoes/:id/documentos/xml|pdf`, PDF pelo gerador oficial Go em Docker (tag 1.0.0, commit `8d79e6b` verificados no build). Verde em 2026-12-22 (eu): baixar-documento 9/9, gerador-pdf 6/6, repositorio-documentos-prisma 4/4, emissoes.controller 31/31, filtro 15/15, camadas 18/18, env 30/30, chave-mestra-env 12/12; `tsc --noEmit`, `nest build` e eslint limpos. Mutantes: flag de cancelada e regex do nome de arquivo — ambos mortos. NÃO verificado: build da imagem `infra/danfse` (não construí por máquina leve; receita é a do Dockerfile oficial do repo, com verificação de commit), PDF real renderizado pelo serviço Go, e PDF de cancelada com canhoto (stc=2) só verificado no contrato da URL.
+- **Tarefa 7 (baixar XML e PDF): pronta e mergeada** (merge `e9d4f10`). Rotas `GET /emissoes/:id/documentos/xml|pdf`, PDF pelo gerador oficial Go em Docker (tag 1.0.0, commit `8d79e6b` verificados no build). Verde em 2026-12-22 (eu): baixar-documento 9/9, gerador-pdf 6/6, repositorio-documentos-prisma 4/4, emissoes.controller 31/31, filtro 15/15, camadas 18/18, env 30/30, chave-mestra-env 12/12; `tsc --noEmit`, `nest build` e eslint limpos. Mutantes: flag de cancelada e regex do nome de arquivo — ambos mortos. NÃO verificado: build da imagem `infra/danfse` (não construí por máquina leve; receita é a do Dockerfile oficial do repo, com verificação de commit), PDF real renderizado pelo serviço Go, e PDF de cancelada com canhoto (stc=2) só verificado no contrato da URL.
 - **Próximo passo:** **Tarefa 8** (cancelamento: evento de cancelamento + transição AUTORIZADA→CANCELANDO→CANCELADA), que destrava a linha CANCELADA da tela. Tarefa 6b segue bloqueada pela decisão 6 (IBS/CBS).
 
-- **Branch:** `feat/emissao-documentos` (Tarefa 7), aberta da `develop` em 2026-12-22. As branches `feat/emissao-dps-xsd-assinatura`, `feat/emissao-cliente-sefin`, `feat/emissao-solicitar-emissao`, `feat/emissao-api-emitir` e `chore/release-0.2.0` existem só local, já mergeadas.
+- **Branch:** `develop` (merge `e9d4f10` da `feat/emissao-documentos` em 2026-12-22; branch local apagada após o merge, como sempre). Tarefa 7 (baixar XML e PDF) está na `develop`. Suíte conferida na branch antes do merge (mesma árvore): 119 testes verdes, tsc/build/eslint limpos, mutantes mortos. Nada enviado ao remoto.
 - **Divisão de trabalho (dono, 2026-12-20):** eu faço só o backend. O front será feito depois pelo Claude Code Design, em **Angular**, a partir de `docs/PROMPT-TELAS.md`. Toda task que exija algo no front atualiza esse arquivo (seção da tela, changelog e data).
-- **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 5 e 6a prontas em `develop`; Tarefa 7 (baixar XML e PDF) pronta na branch `feat/emissao-documentos`, aguardando merge.
+- **Fase 2 (emissão de NFS-e), plano em `docs/superpowers/plans/2026-12-09-praxis-contab-emissao.md`:** Tarefas 0 a 5, 6a e 7 prontas em `develop`.
   - T1 fundação e T2 cofre de certificados A1: ver seção 6.
   - **T3 (2026-12-20):** `MontadorDpsNacional` (leiaute 1.02), `ValidadorXsdNacional` (xmllint-wasm contra `backend/vendor/xsd-sefin/1.02`, hash em `FONTE.md`) e `AssinadorXmlDsig` (xml-crypto). Portas `MontadorDps`, `ValidadorXsd` (assíncrono), `AssinadorXml`. Rejeita DOCTYPE, comentário, CDATA e mais de um `infDPS` antes de abrir o cofre.
   - **T4 (2026-12-20):** porta `ClienteSefin` (`enviarDps`, `consultarPorDps`, `enviarEvento(chaveAcesso, xmlAssinado, c)`; a ordem difere do plano). Implementação em `backend/src/emissao/infra/sefin/`: `CanalMtls` (Agent novo por chamada, material do cofre sempre limpo), classificador (timeout/5xx/ilegível = `INCERTA`, nunca `REJEITADA`; 429 respeita `Retry-After` sem abrir o disjuntor; 401/403 = `REJEITADA` com `ACESSO_NEGADO`), disjuntor próprio, `protocolo-sefin.ts` (único lugar com campos e caminhos do fio). Variáveis: `EMISSAO_SEFIN_URL` (https) e `EMISSAO_SEFIN_CA` (caminho de PEM com as ACs). Sem a URL, `ClienteSefinNaoConfigurado` falha só no uso. Sefin falsa HTTPS em `backend/test/sefin-falsa.ts`. Revisado por sonnet (7 defeitos corrigidos).
@@ -62,9 +62,9 @@ Passagem de bastão. Quem continua o trabalho lê este arquivo primeiro. Quando 
 
 ### Branch de trabalho
 
-- **Branch atual:** `feat/emissao-documentos` (Tarefa 7: baixar XML e PDF).
-- **Tipo:** feat
-- **Base:** `develop` em `00fd268` (2026-12-21)
+- **Branch atual:** `develop`, sem branch de trabalho aberta. `feat/emissao-documentos` (Tarefa 7) foi mergeada na `develop` (merge `e9d4f10`) e apagada em 2026-12-22.
+- **Tipo:** não se aplica
+- **Base:** `develop` em `e9d4f10` (tem as Tarefas 0 a 7 da Fase 2)
 - **No remoto:** sem remoto, nada enviado.
 - **Confirmação no início da sessão:** `git branch --show-current` deve dar `feat/emissao-documentos` (ou a branch da tarefa aberta). Se divergir, avisar antes de qualquer commit.
 
