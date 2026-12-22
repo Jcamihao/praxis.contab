@@ -20,7 +20,10 @@ import { ValidadorXsdNacional } from './infra/dps/validador-xsd-nacional';
 import { ClientesService, ConferenciaModule } from '../conferencia';
 import { LeitorClienteConferencia } from './infra/conferencia/leitor-cliente-conferencia';
 import { ConsultarEmissao } from './aplicacao/consultar-emissao';
+import { BaixarDocumento } from './aplicacao/baixar-documento';
 import { EmitirNfse } from './aplicacao/emitir-nfse';
+import { GeradorPdfDanfse } from './infra/documentos/gerador-pdf-danfse';
+import { RepositorioDocumentosPrisma } from './infra/documentos/repositorio-documentos-prisma';
 import { EmissoesController } from './http/emissoes.controller';
 import { RepositorioCertificadosPrisma } from './infra/persistencia/repositorio-certificados-prisma';
 import { RepositorioPedidosPrisma } from './infra/persistencia/repositorio-pedidos-prisma';
@@ -34,12 +37,14 @@ import {
   CIFRADOR_SEGREDO,
   CALCULADOR_HASH,
   CLIENTE_SEFIN,
+  GERADOR_PDF,
   LEITOR_CERTIFICADO,
   LEITOR_CLIENTE,
   MONTADOR_DPS,
   PROVEDOR_CHAVE_MESTRA,
   RELOGIO,
   REPOSITORIO_CERTIFICADOS,
+  REPOSITORIO_DOCUMENTOS,
   REPOSITORIO_PEDIDOS,
   VALIDADOR_XSD,
 } from './tokens';
@@ -54,6 +59,8 @@ import type { ValidadorXsd } from './dominio/portas/validador-xsd';
 import type { AssinadorXml } from './dominio/portas/assinador-xml';
 import type { ClienteSefin } from './dominio/portas/cliente-sefin';
 import type { CalculadorHash } from './dominio/portas/calculador-hash';
+import type { RepositorioDocumentos } from './dominio/portas/repositorio-documentos';
+import type { GeradorPdf } from './dominio/portas/gerador-pdf';
 import type { RepositorioPedidos } from './dominio/portas/repositorio-pedidos';
 
 // Lease: tempo que um worker tem para processar um pedido reivindicado antes de outro poder pega-lo.
@@ -199,6 +206,27 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
       inject: [REPOSITORIO_PEDIDOS],
       useFactory: (pedidos: RepositorioPedidos) =>
         new ConsultarEmissao(pedidos),
+    },
+    {
+      provide: REPOSITORIO_DOCUMENTOS,
+      inject: [TenantPrismaService],
+      useFactory: (tenant: TenantPrismaService): RepositorioDocumentos =>
+        new RepositorioDocumentosPrisma(tenant),
+    },
+    {
+      // Url ausente e permitido: o gerador so falha (503) quando alguem pede PDF.
+      provide: GERADOR_PDF,
+      useFactory: (): GeradorPdf =>
+        new GeradorPdfDanfse(validarEnv().EMISSAO_DANFSE_URL),
+    },
+    {
+      provide: BaixarDocumento,
+      inject: [REPOSITORIO_PEDIDOS, REPOSITORIO_DOCUMENTOS, GERADOR_PDF],
+      useFactory: (
+        pedidos: RepositorioPedidos,
+        documentos: RepositorioDocumentos,
+        gerador: GeradorPdf,
+      ) => new BaixarDocumento(pedidos, documentos, gerador),
     },
     {
       provide: ProcessarPedido,

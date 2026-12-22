@@ -57,6 +57,21 @@ const TRADUCOES: Record<string, Traducao> = {
     mensagem: 'Dados inválidos.',
     codigo: 'VALIDACAO',
   },
+  PEDIDO_NAO_AUTORIZADO: {
+    status: 409,
+    mensagem: 'Documento indisponível: o pedido ainda não foi autorizado.',
+    codigo: 'CONFLITO',
+  },
+  GERACAO_PDF_FALHOU: {
+    status: 502,
+    mensagem: 'Gerador de PDF indisponível. Tente novamente.',
+    codigo: 'GERACAO_PDF_FALHOU',
+  },
+  GERADOR_PDF_NAO_CONFIGURADO: {
+    status: 503,
+    mensagem: 'Gerador de PDF indisponível neste ambiente.',
+    codigo: 'GERADOR_PDF_NAO_CONFIGURADO',
+  },
 };
 const INTERNO = {
   status: 500,

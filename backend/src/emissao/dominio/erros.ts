@@ -193,3 +193,29 @@ export class CertificadoNaoCadastrado extends ErroDominio {
     super('Certificado não cadastrado para este cliente');
   }
 }
+
+export class PedidoNaoAutorizado extends ErroDominio {
+  readonly codigo = 'PEDIDO_NAO_AUTORIZADO';
+
+  constructor() {
+    super('Documento indisponível: o pedido ainda não foi autorizado');
+  }
+}
+
+export class GeracaoPdfFalhou extends ErroDominio {
+  readonly codigo = 'GERACAO_PDF_FALHOU';
+
+  constructor() {
+    super('Gerador de DANFSe falhou');
+  }
+}
+
+export class GeradorPdfNaoConfigurado extends ErroDominio {
+  readonly codigo = 'GERADOR_PDF_NAO_CONFIGURADO';
+
+  constructor() {
+    super(
+      'Variavel EMISSAO_DANFSE_URL ausente: gerador de PDF indisponivel neste ambiente',
+    );
+  }
+}

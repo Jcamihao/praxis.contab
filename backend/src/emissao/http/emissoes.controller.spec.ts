@@ -16,6 +16,8 @@ import {
 import { entrar, ORIGEM, type Sessao } from '../../../test/apoio/escritorio';
 import { dadosNotaTeste } from '../../../test/apoio/pedido-teste';
 import { dadosParaJson } from '../infra/persistencia/mapeamento-pedido';
+import { GERADOR_PDF, REPOSITORIO_PEDIDOS } from '../tokens';
+import type { RepositorioPedidos } from '../dominio/portas/repositorio-pedidos';
 
 jest.setTimeout(180000);
 
@@ -31,13 +33,23 @@ describe('API de emissao (HTTP)', () => {
   let http: Server;
   let chaveAnterior: string | undefined;
   const escritorios: string[] = [];
+  const CHAVE_AUTORIZADA = `${'0'.repeat(49)}1`;
+  const pdfChamadas: Array<{ xml: string; cancelada: boolean }> = [];
 
   beforeAll(async () => {
     chaveAnterior = process.env.EMISSAO_CHAVE_MESTRA;
     process.env.EMISSAO_CHAVE_MESTRA = randomBytes(32).toString('base64');
     const modulo = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(GERADOR_PDF)
+      .useValue({
+        gerar: (xml: string, cancelada: boolean): Promise<Buffer> => {
+          pdfChamadas.push({ xml, cancelada });
+          return Promise.resolve(Buffer.from('%PDF-teste'));
+        },
+      })
+      .compile();
     app = modulo.createNestApplication();
     configurarApp(app);
     await app.init();
@@ -549,5 +561,124 @@ describe('API de emissao (HTTP)', () => {
       .expect(413)
       .expect(comCodigo('CORPO_GRANDE'));
     await consultar(ator.sessao, '/emissoes').expect(200);
+  });
+
+  async function pedidoAutorizadoPeloRepo(ator: Ator): Promise<string> {
+    const pedidos = app.get<RepositorioPedidos>(REPOSITORIO_PEDIDOS);
+    const { pedido } = await pedidos.criarComNumero({
+      escritorioId: ator.escritorio.id,
+      clienteId: ator.escritorio.clienteId,
+      chaveIdempotencia: `dl-${randomUUID()}`,
+      hashCorpo: 'hash:download',
+      dados: dadosNotaTeste(),
+      serie: '1',
+    });
+    const autorizou =
+      (await pedidos.transitar(
+        ator.escritorio.id,
+        pedido.id,
+        'PENDENTE',
+        'ENVIANDO',
+      )) &&
+      (await pedidos.transitar(
+        ator.escritorio.id,
+        pedido.id,
+        'ENVIANDO',
+        'AUTORIZADA',
+        {
+          chaveAcesso: CHAVE_AUTORIZADA,
+          xmlAutorizado: '<NFS-e>teste</NFS-e>',
+        },
+      ));
+    if (!autorizou) throw new Error('transicao de teste falhou');
+    return pedido.id;
+  }
+
+  function baixar(sessao: Sessao, pedidoId: string, tipo: string) {
+    return request(http)
+      .get(`/emissoes/${pedidoId}/documentos/${tipo}`)
+      .set('Cookie', sessao.cookie);
+  }
+
+  it('XML da nota autorizada baixa com Content-Disposition da chave', async () => {
+    const ator = await novoAtor(false);
+    const pedidoId = await pedidoAutorizadoPeloRepo(ator);
+
+    await baixar(ator.sessao, pedidoId, 'xml')
+      .expect(200)
+      .expect('Content-Type', /application\/xml/)
+      .expect(
+        'Content-Disposition',
+        `attachment; filename="nfse-${CHAVE_AUTORIZADA}.xml"`,
+      )
+      .expect('<NFS-e>teste</NFS-e>');
+  });
+
+  it('PDF gera sob demanda, cachea e de cancelada gera de novo com canhoto cancelado', async () => {
+    const ator = await novoAtor(false);
+    const pedidoId = await pedidoAutorizadoPeloRepo(ator);
+    const pedidos = app.get<RepositorioPedidos>(REPOSITORIO_PEDIDOS);
+
+    // superagent nao parseia application/pdf: confere cabeecalhos (o conteudo ja e
+    // conferido no spec do caso de uso).
+    await baixar(ator.sessao, pedidoId, 'pdf')
+      .expect(200)
+      .expect('Content-Type', /application\/pdf/)
+      .expect(
+        'Content-Disposition',
+        `attachment; filename="danfse-${CHAVE_AUTORIZADA}.pdf"`,
+      );
+    expect(pdfChamadas.at(-1)).toEqual({
+      xml: '<NFS-e>teste</NFS-e>',
+      cancelada: false,
+    });
+
+    await baixar(ator.sessao, pedidoId, 'pdf').expect(200);
+    const chamadasAposCache = pdfChamadas.length;
+
+    await pedidos.transitar(
+      ator.escritorio.id,
+      pedidoId,
+      'AUTORIZADA',
+      'CANCELANDO',
+    );
+    await pedidos.transitar(
+      ator.escritorio.id,
+      pedidoId,
+      'CANCELANDO',
+      'CANCELADA',
+    );
+    await baixar(ator.sessao, pedidoId, 'pdf').expect(200);
+    expect(pdfChamadas.length).toBe(chamadasAposCache + 1);
+    expect(pdfChamadas.at(-1)).toEqual({
+      xml: '<NFS-e>teste</NFS-e>',
+      cancelada: true,
+    });
+  });
+
+  it('pedido ainda nao autorizado responde 409 CONFLITO', async () => {
+    const ator = await novoAtor();
+    const emitirRes = await emitir(
+      ator.sessao,
+      corpo(ator.escritorio.clienteId),
+      'chave-sem-autorizacao',
+    ).expect(202);
+
+    await baixar(ator.sessao, idDe(emitirRes), 'xml')
+      .expect(409)
+      .expect(comCodigo('CONFLITO'));
+  });
+
+  it('tipo fora de xml|pdf e pedido de outro escritorio sao 404 sem vazar existencia', async () => {
+    const ator = await novoAtor(false);
+    const outro = await novoAtor(false);
+    const pedidoId = await pedidoAutorizadoPeloRepo(ator);
+
+    await baixar(ator.sessao, pedidoId, 'docx')
+      .expect(404)
+      .expect(comCodigo('NAO_ENCONTRADO'));
+    await baixar(outro.sessao, pedidoId, 'xml')
+      .expect(404)
+      .expect(comCodigo('NAO_ENCONTRADO'));
   });
 });
