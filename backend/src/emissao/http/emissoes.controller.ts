@@ -7,12 +7,17 @@ import {
   Param,
   Post,
   Query,
+  Res,
   UseFilters,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { UsuarioAtual, type UsuarioAutenticado } from '../../auth';
 import { ModuloRequerido } from '../../modulos';
+import { BaixarDocumento } from '../aplicacao/baixar-documento';
 import { ConsultarEmissao } from '../aplicacao/consultar-emissao';
 import { EmitirNfse } from '../aplicacao/emitir-nfse';
+import { PedidoNaoEncontrado } from '../dominio/erros';
+import type { TipoDocumento } from '../dominio/portas/repositorio-documentos';
 import { EmitirNfseDto, ListarEmissoesQuery } from './emissoes.dto';
 import { ErrosDominioFiltro } from './erros-dominio.filtro';
 
@@ -24,6 +29,7 @@ export class EmissoesController {
   constructor(
     private readonly emitir: EmitirNfse,
     private readonly consultar: ConsultarEmissao,
+    private readonly baixar: BaixarDocumento,
   ) {}
 
   @Post()
@@ -49,6 +55,30 @@ export class EmissoesController {
   @Get(':id')
   obter(@UsuarioAtual() usuario: UsuarioAutenticado, @Param('id') id: string) {
     return this.consultar.obter(usuario.escritorioId, id);
+  }
+
+  // Tipo so aceita xml|pdf (minusculo): qualquer outro valor e tratado como nao encontrado.
+  @Get(':id/documentos/:tipo')
+  async baixarDocumento(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('id') id: string,
+    @Param('tipo') tipoBruto: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const tipo: TipoDocumento | null =
+      tipoBruto === 'xml' ? 'XML' : tipoBruto === 'pdf' ? 'PDF' : null;
+    if (tipo === null) throw new PedidoNaoEncontrado();
+    const doc = await this.baixar.executar({
+      escritorioId: usuario.escritorioId,
+      pedidoId: id,
+      tipo,
+    });
+    res.setHeader('Content-Type', doc.tipoMime);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${doc.nomeArquivo}"`,
+    );
+    res.send(doc.conteudo);
   }
 
   @Get()

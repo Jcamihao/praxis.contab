@@ -18,6 +18,8 @@ export interface Env {
   EMISSAO_SEFIN_CA?: string;
   // Opcional: ambiente da DPS. Padrao PRODUCAO_RESTRITA (homologacao da Sefin).
   EMISSAO_AMBIENTE?: 'PRODUCAO' | 'PRODUCAO_RESTRITA';
+  // Opcional: URL do gerador oficial de DANFSe (servico Go interno). http ou https, sem credenciais.
+  EMISSAO_DANFSE_URL?: string;
   // Opcional: intervalo do worker de emissao em ms. Ausente = worker desligado.
   EMISSAO_WORKER_INTERVALO_MS?: number;
 }
@@ -55,6 +57,19 @@ function ehUrlHttps(valor: string): boolean {
     const url = new URL(valor);
     return (
       url.protocol === 'https:' && url.username === '' && url.password === ''
+    );
+  } catch {
+    return false;
+  }
+}
+
+function ehUrlHttpSemCredenciais(valor: string): boolean {
+  try {
+    const url = new URL(valor);
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.username === '' &&
+      url.password === ''
     );
   } catch {
     return false;
@@ -139,6 +154,18 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     }
   }
 
+  const danfseBruta = origem.EMISSAO_DANFSE_URL;
+  let EMISSAO_DANFSE_URL: string | undefined;
+  if (danfseBruta !== undefined && danfseBruta !== '') {
+    if (ehUrlHttpSemCredenciais(danfseBruta)) {
+      EMISSAO_DANFSE_URL = danfseBruta;
+    } else {
+      problemas.push(
+        'EMISSAO_DANFSE_URL (precisa ser http ou https, sem credenciais)',
+      );
+    }
+  }
+
   const sefinCaBruta = origem.EMISSAO_SEFIN_CA;
   const EMISSAO_SEFIN_CA =
     sefinCaBruta !== undefined && sefinCaBruta.trim() !== ''
@@ -206,6 +233,7 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     EMISSAO_SEFIN_URL,
     EMISSAO_SEFIN_CA,
     EMISSAO_AMBIENTE,
+    EMISSAO_DANFSE_URL,
     EMISSAO_WORKER_INTERVALO_MS,
   };
 }

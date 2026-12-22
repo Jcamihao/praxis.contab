@@ -14,5 +14,12 @@ services:
       - praxis_contab_pgdata:/var/lib/postgresql/data
       - ./docker/initdb:/docker-entrypoint-initdb.d:ro
 
+  # Gerador oficial de DANFSe (build com tag e commit verificados). So 127.0.0.1:
+  # o servico e interno ao backend (EMISSAO_DANFSE_URL), nunca publico.
+  danfse:
+    build: ./infra/danfse
+    ports:
+      - '127.0.0.1:8090:8080'
+
 volumes:
   praxis_contab_pgdata:
