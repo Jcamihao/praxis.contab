@@ -7,8 +7,11 @@ import type {
   ConsultaDps,
   ContextoCertificado,
   ResultadoEnvio,
+  ResultadoEvento,
 } from '../dominio/portas/cliente-sefin';
 import type { MontadorDps } from '../dominio/portas/montador-dps';
+import type { MontadorEventoCancelamento } from '../dominio/portas/montador-evento';
+import type { CancelamentoRegistrado } from '../dominio/cancelamento';
 import type { RepositorioPedidos } from '../dominio/portas/repositorio-pedidos';
 import type { Relogio } from '../dominio/portas/relogio';
 import type { ValidadorXsd } from '../dominio/portas/validador-xsd';
@@ -34,7 +37,9 @@ export class ProcessarPedido {
   constructor(
     private readonly pedidos: RepositorioPedidos,
     private readonly montador: MontadorDps,
+    private readonly montadorEvento: MontadorEventoCancelamento,
     private readonly validador: ValidadorXsd,
+    private readonly validadorEvento: ValidadorXsd,
     private readonly assinador: AssinadorXml,
     private readonly sefin: ClienteSefin,
     private readonly relogio: Relogio,
@@ -55,6 +60,8 @@ export class ProcessarPedido {
         return this.tratarEnvioInterrompido(pedido, agora);
       case 'INCERTA':
         return this.consultarIncerta(pedido, agora);
+      case 'CANCELANDO':
+        return this.enviarCancelamento(pedido, agora);
       default:
         return;
     }
@@ -244,6 +251,165 @@ export class ProcessarPedido {
         proximaTentativaEm: backoff(pedido.tentativas, agora),
       },
     );
+  }
+
+  // Cancelamento: igual ao envio da DPS, nunca reenvia as cegas. Ja tentou? Consulta antes.
+  private async enviarCancelamento(pedido: Pedido, agora: Date): Promise<void> {
+    if (estaAdiado(pedido, agora)) return;
+    const cancelamento = pedido.cancelamento;
+    const chaveAcesso = pedido.chaveAcesso;
+    if (cancelamento === null || chaveAcesso === null) return;
+    if (pedido.tentativas > 0) {
+      const confirmado = await this.cancelamentoConfirmado(pedido, agora);
+      if (confirmado !== false) return;
+    }
+    let xmlAssinado: string;
+    try {
+      xmlAssinado = await this.prepararXmlEvento(pedido, cancelamento, agora);
+    } catch (erro) {
+      return this.tratarFalhaLocalCancelamento(pedido, erro, agora);
+    }
+    const tentativas = pedido.tentativas + 1;
+    await this.pedidos.reagendar(pedido.escritorioId, pedido.id, 'CANCELANDO', {
+      tentativas,
+      bloqueadoAte: new Date(agora.getTime() + this.config.bloqueioMs),
+    });
+    let resultado: ResultadoEvento;
+    try {
+      resultado = await this.sefin.enviarEvento(
+        chaveAcesso,
+        xmlAssinado,
+        contexto(pedido),
+      );
+    } catch {
+      resultado = { tipo: 'INCERTO' };
+    }
+    return this.aplicarResultadoDoEvento(pedido, resultado, agora);
+  }
+
+  // true = evento ja registrado (conclui sem reenviar); undefined = adiar para nova rodada.
+  private async cancelamentoConfirmado(
+    pedido: Pedido,
+    agora: Date,
+  ): Promise<boolean | undefined> {
+    try {
+      const consulta = await this.sefin.consultarEventoCancelamento(
+        pedido.chaveAcesso ?? '',
+        contexto(pedido),
+      );
+      if (!consulta.confirmado) return false;
+    } catch {
+      await this.pedidos.reagendar(
+        pedido.escritorioId,
+        pedido.id,
+        'CANCELANDO',
+        { proximaTentativaEm: backoff(pedido.tentativas, agora) },
+      );
+      return undefined;
+    }
+    await this.pedidos.transitar(
+      pedido.escritorioId,
+      pedido.id,
+      'CANCELANDO',
+      'CANCELADA',
+      { motivos: [], proximaTentativaEm: null },
+    );
+    return true;
+  }
+
+  private async prepararXmlEvento(
+    pedido: Pedido,
+    cancelamento: CancelamentoRegistrado,
+    agora: Date,
+  ): Promise<string> {
+    const xml = this.montadorEvento.montar({
+      chaveAcesso: pedido.chaveAcesso ?? '',
+      ambiente: this.config.ambiente,
+      cnpjPrestador: pedido.dados.prestador.cnpj,
+      motivoCodigo: cancelamento.motivoCodigo,
+      justificativa: cancelamento.justificativa,
+      geradoEm: dhEmiDe(agora),
+    });
+    await this.validadorEvento.validar(xml);
+    return this.assinador.assinar(xml, pedido.escritorioId, pedido.clienteId);
+  }
+
+  // Falha local no cancelamento nao anula a nota: volta para AUTORIZADA apos o limite.
+  private async tratarFalhaLocalCancelamento(
+    pedido: Pedido,
+    erro: unknown,
+    agora: Date,
+  ): Promise<void> {
+    if (erro instanceof DpsInvalida) {
+      await this.pedidos.transitar(
+        pedido.escritorioId,
+        pedido.id,
+        'CANCELANDO',
+        'AUTORIZADA',
+        { motivos: limitarMotivos(erro.motivos) },
+      );
+      return;
+    }
+    const tentativasLocais = pedido.tentativasLocais + 1;
+    await this.pedidos.reagendar(pedido.escritorioId, pedido.id, 'CANCELANDO', {
+      tentativasLocais,
+      proximaTentativaEm: backoff(tentativasLocais, agora),
+    });
+    if (tentativasLocais >= this.config.maximoTentativasLocais) {
+      await this.pedidos.transitar(
+        pedido.escritorioId,
+        pedido.id,
+        'CANCELANDO',
+        'AUTORIZADA',
+        {
+          motivos: [FALHA_LOCAL_REPETIDA],
+        },
+      );
+    }
+  }
+
+  // Aceito vira CANCELADA com o evento retornado pela Sefin; rejeicao devolve a nota valida.
+  private async aplicarResultadoDoEvento(
+    pedido: Pedido,
+    resultado: ResultadoEvento,
+    agora: Date,
+  ): Promise<void> {
+    switch (resultado.tipo) {
+      case 'ACEITO':
+        await this.pedidos.transitar(
+          pedido.escritorioId,
+          pedido.id,
+          'CANCELANDO',
+          'CANCELADA',
+          {
+            xmlEvento: resultado.xml,
+            motivos: [],
+            bloqueadoAte: null,
+            proximaTentativaEm: null,
+          },
+        );
+        return;
+      case 'REJEITADO':
+        await this.pedidos.transitar(
+          pedido.escritorioId,
+          pedido.id,
+          'CANCELANDO',
+          'AUTORIZADA',
+          {
+            motivos: limitarMotivos(resultado.motivos),
+            bloqueadoAte: null,
+            proximaTentativaEm: null,
+          },
+        );
+        return;
+      case 'INCERTO':
+        await this.pedidos.reagendar(
+          pedido.escritorioId,
+          pedido.id,
+          'CANCELANDO',
+          { proximaTentativaEm: backoff(pedido.tentativas + 1, agora) },
+        );
+    }
   }
 }
 

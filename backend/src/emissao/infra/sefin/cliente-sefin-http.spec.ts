@@ -379,6 +379,58 @@ describe('ClienteSefinHttp contra a Sefin falsa', () => {
         criar().enviarEvento(CHAVE, XML_EVENTO, CTX_A),
       ).resolves.toEqual({ tipo: 'INCERTO' });
     });
+
+    const consultaEventos = `GET /nfse/${CHAVE}/eventos`;
+
+    it('consulta de cancelamento: sem eventos (404) nao esta confirmado', async () => {
+      falsa.programar(rotear({}));
+
+      await expect(
+        criar().consultarEventoCancelamento(CHAVE, CTX_A),
+      ).resolves.toEqual({ confirmado: false });
+    });
+
+    it('consulta de cancelamento: evento registrado no corpo confirma', async () => {
+      const xmlRegistrado = `<evento><infDetEvento><chNFSe>${CHAVE}</chNFSe><e101101><xDesc>Cancelamento de NFS-e</xDesc></e101101></infDetEvento></evento>`;
+      falsa.programar(
+        rotear({
+          [consultaEventos]: {
+            status: 200,
+            corpo: JSON.stringify({
+              eventos: [{ eventoXmlGZipB64: codificarXml(xmlRegistrado) }],
+            }),
+          },
+        }),
+      );
+
+      await expect(
+        criar().consultarEventoCancelamento(CHAVE, CTX_A),
+      ).resolves.toEqual({ confirmado: true });
+    });
+
+    it('consulta de cancelamento: corpo sem XML de evento nao confirma', async () => {
+      falsa.programar(
+        rotear({ [consultaEventos]: { status: 200, corpo: '{}' } }),
+      );
+
+      await expect(
+        criar().consultarEventoCancelamento(CHAVE, CTX_A),
+      ).resolves.toEqual({ confirmado: false });
+    });
+
+    it('consulta de cancelamento: 5xx e corpo ilegivel viram SefinIndisponivel', async () => {
+      falsa.programar(() => ({ status: 503 }));
+      await expect(
+        criar().consultarEventoCancelamento(CHAVE, CTX_A),
+      ).rejects.toBeInstanceOf(SefinIndisponivel);
+
+      falsa.programar(
+        rotear({ [consultaEventos]: { status: 200, corpo: 'x' } }),
+      );
+      await expect(
+        criar().consultarEventoCancelamento(CHAVE, CTX_A),
+      ).rejects.toBeInstanceOf(SefinIndisponivel);
+    });
   });
 
   describe('certificado e material', () => {

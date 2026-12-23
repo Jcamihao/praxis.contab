@@ -196,6 +196,7 @@ model EmissaoPedido {
   reivindicadoAte    DateTime?
   chaveAcesso        String?
   motivos            String[]           @default([])
+  cancelamento       Json?
   criadoEm           DateTime           @default(now())
   atualizadoEm       DateTime           @updatedAt
   escritorio         Escritorio         @relation(fields: [escritorioId], references: [id])

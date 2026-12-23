@@ -9,6 +9,7 @@ import type { Pedido } from '../dominio/pedido';
 import { AssinadorXmlFalso } from '../../../test/apoio/assinador-xml-falso';
 import { ClienteSefinFalso } from '../../../test/apoio/cliente-sefin-falso';
 import { MontadorDpsFalso } from '../../../test/apoio/montador-dps-falso';
+import { MontadorEventoFalso } from '../../../test/apoio/montador-evento-falso';
 import { pedidoTeste, ESCRITORIO_ID } from '../../../test/apoio/pedido-teste';
 import { RegistroChamadas } from '../../../test/apoio/registro-chamadas';
 import { RelogioFalso } from '../../../test/apoio/relogio-falso';
@@ -55,7 +56,9 @@ function montarCenario(sobrescrito: Partial<Pedido> = {}): Cenario {
   const caso = new ProcessarPedido(
     repo,
     montador,
+    new MontadorEventoFalso(new RegistroChamadas()),
     validador,
+    new ValidadorXsdFalso(new RegistroChamadas()),
     assinador,
     sefin,
     relogio,

@@ -1,6 +1,7 @@
 import type {
   ClienteSefin,
   ConsultaDps,
+  ConsultaEventoCancelamento,
   ContextoCertificado,
   ResultadoEnvio,
   ResultadoEvento,
@@ -23,6 +24,8 @@ import {
   interpretarRespostaEvento,
   lerChaveDps,
   lerXmlNfse,
+  lerXmlsDeEvento,
+  eventoCancelamentoConfirmado,
   montarCorpoEnvio,
   montarCorpoEvento,
   RespostaIlegivel,
@@ -82,6 +85,18 @@ export class ClienteSefinHttp implements ClienteSefin {
     return this.protegida(
       () => this.decidirEvento(chaveAcesso, xml, c),
       (): ResultadoEvento => ({ tipo: 'INCERTO' }),
+    );
+  }
+
+  consultarEventoCancelamento(
+    chaveAcesso: string,
+    c: ContextoCertificado,
+  ): Promise<ConsultaEventoCancelamento> {
+    return this.protegida(
+      () => this.decidirConsultaEvento(chaveAcesso, c),
+      (): ConsultaEventoCancelamento => {
+        throw new SefinIndisponivel();
+      },
     );
   }
 
@@ -154,6 +169,23 @@ export class ClienteSefinHttp implements ClienteSefin {
     if (interpretada.tipo === 'rejeicao')
       return { tipo: 'REJEITADO', motivos: interpretada.motivos };
     return { tipo: 'ACEITO', xml: interpretada.xml };
+  }
+
+  private async decidirConsultaEvento(
+    chave: string,
+    c: ContextoCertificado,
+  ): Promise<ConsultaEventoCancelamento> {
+    const resposta = await this.requisitar(
+      'GET',
+      caminhoEventos(chave),
+      undefined,
+      c,
+    );
+    if (classificarStatus(resposta.status) === 'NAO_ENCONTRADA')
+      return { confirmado: false };
+    this.exigirSucesso(resposta);
+    const xmls = this.lerCorpo(() => lerXmlsDeEvento(resposta.corpo));
+    return { confirmado: eventoCancelamentoConfirmado(xmls, chave) };
   }
 
   private async decidirConsulta(

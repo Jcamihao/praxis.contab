@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaService, TenantPrismaService } from '../../src/prisma';
 import { dadosParaJson } from '../../src/emissao/infra/persistencia/mapeamento-pedido';
 import { dadosNotaTeste } from './pedido-teste';
@@ -26,6 +26,8 @@ export type EstadoInicial = {
   numeroDps?: bigint;
   chaveIdempotencia?: string;
   clienteId?: string;
+  chaveAcesso?: string | null;
+  cancelamento?: Prisma.InputJsonValue | undefined;
 };
 
 export class BancoEmissaoReal {
@@ -73,6 +75,8 @@ export class BancoEmissaoReal {
           proximaTentativaEm: inicial.proximaTentativaEm ?? null,
           bloqueadoAte: inicial.bloqueadoAte ?? null,
           reivindicadoAte: inicial.reivindicadoAte ?? null,
+          chaveAcesso: inicial.chaveAcesso ?? null,
+          cancelamento: inicial.cancelamento,
         },
       }),
     );

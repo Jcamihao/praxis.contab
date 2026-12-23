@@ -23,9 +23,23 @@ export const CONFIG_ASSINATURA_PADRAO: ConfigAssinatura = {
 
 const TRANSFORM_ENVELOPED =
   'http://www.w3.org/2000/09/xmldsig#enveloped-signature';
-const XPATH_INF_DPS = "//*[local-name(.)='infDPS']";
-const ID_INF_DPS = /<(?:\w+:)?infDPS\b[^>]*?\sId="([^"]+)"/;
-const ABERTURA_INF_DPS = /<(?:\w+:)?infDPS\b/g;
+
+// Elemento assinado: infDPS na emissao, infPedReg no evento. Mesma receita, XPath so muda o nome.
+type Alvo = { nome: string; xpath: string; id: RegExp; abertura: RegExp };
+const ALVOS: Alvo[] = [
+  {
+    nome: 'infDPS',
+    xpath: "//*[local-name(.)='infDPS']",
+    id: /<(?:\w+:)?infDPS\b[^>]*?\sId="([^"]+)"/,
+    abertura: /<(?:\w+:)?infDPS\b/g,
+  },
+  {
+    nome: 'infPedReg',
+    xpath: "//*[local-name(.)='infPedReg']",
+    id: /<(?:\w+:)?infPedReg\b[^>]*?\sId="([^"]+)"/,
+    abertura: /<(?:\w+:)?infPedReg\b/g,
+  },
+];
 // A DPS do montador nunca traz DTD, comentario nem CDATA: entrada com isso e hostil ou corrompida.
 const CONSTRUCAO_PROIBIDA = /<!(?:DOCTYPE|--|\[CDATA\[)/i;
 
@@ -40,10 +54,10 @@ export class AssinadorXmlDsig implements AssinadorXml {
     escritorioId: string,
     clienteId: string,
   ): Promise<string> {
-    const id = idDoInfDps(xml);
+    const { alvo, id } = alvoDoXml(xml);
     const material = await this.cofre.abrir(escritorioId, clienteId);
     try {
-      return assinarComMaterial(xml, id, material, this.config);
+      return assinarComMaterial(xml, alvo, id, material, this.config);
     } catch {
       // Causa original pode trazer senha ou trecho de chave: nunca repassada.
       throw new AssinaturaFalhou();
@@ -53,28 +67,33 @@ export class AssinadorXmlDsig implements AssinadorXml {
   }
 }
 
-function idDoInfDps(xml: string): string {
+// Exactly um dos alvos presentes: XML com os dois (ou nenhum) e hostil ou corrompido.
+function alvoDoXml(xml: string): { alvo: Alvo; id: string } {
   if (CONSTRUCAO_PROIBIDA.test(xml)) throw new AssinaturaFalhou();
-  if ((xml.match(ABERTURA_INF_DPS) ?? []).length !== 1) {
-    throw new AssinaturaFalhou();
-  }
-  const id = ID_INF_DPS.exec(xml)?.[1];
+  const presentes = ALVOS.filter(
+    (alvo) => (xml.match(alvo.abertura) ?? []).length === 1,
+  );
+  if (presentes.length !== 1) throw new AssinaturaFalhou();
+  const alvo = presentes[0];
+  const id = alvo.id.exec(xml)?.[1];
   if (id === undefined) throw new AssinaturaFalhou();
-  return id;
+  return { alvo, id };
 }
 
 function assinarComMaterial(
   xml: string,
+  alvo: Alvo,
   id: string,
   material: MaterialCertificado,
   config: ConfigAssinatura,
 ): string {
   const titular = abrirTitularPfx(material.pfx, material.senha);
-  return assinarComTitular(xml, id, titular, config);
+  return assinarComTitular(xml, alvo, id, titular, config);
 }
 
 function assinarComTitular(
   xml: string,
+  alvo: Alvo,
   id: string,
   titular: TitularPfx,
   config: ConfigAssinatura,
@@ -86,13 +105,13 @@ function assinarComTitular(
     canonicalizationAlgorithm: config.canonicalizacao,
   });
   sig.addReference({
-    xpath: XPATH_INF_DPS,
+    xpath: alvo.xpath,
     uri: `#${id}`,
     digestAlgorithm: config.digest,
     transforms: [TRANSFORM_ENVELOPED, config.canonicalizacao],
   });
   sig.computeSignature(xml, {
-    location: { reference: XPATH_INF_DPS, action: 'after' },
+    location: { reference: alvo.xpath, action: 'after' },
   });
   return sig.getSignedXml();
 }

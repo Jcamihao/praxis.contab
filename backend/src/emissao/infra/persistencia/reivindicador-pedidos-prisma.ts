@@ -64,6 +64,7 @@ function condicaoElegivel(agora: Date): Prisma.Sql {
   const momento = Prisma.sql`CAST(${agora.toISOString()} AS TIMESTAMP(3))`;
   return Prisma.sql`(
     (("estado" IN ('PENDENTE', 'INCERTA') AND ("proximaTentativaEm" IS NULL OR "proximaTentativaEm" <= ${momento}))
+     OR ("estado" = 'CANCELANDO' AND "cancelamento" IS NOT NULL AND ("proximaTentativaEm" IS NULL OR "proximaTentativaEm" <= ${momento}))
      OR ("estado" = 'ENVIANDO' AND "bloqueadoAte" <= ${momento}))
     AND ("reivindicadoAte" IS NULL OR "reivindicadoAte" <= ${momento})
   )`;

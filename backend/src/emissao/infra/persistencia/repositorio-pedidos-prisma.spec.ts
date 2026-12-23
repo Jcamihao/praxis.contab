@@ -2,8 +2,11 @@ import {
   BancoEmissaoReal,
   type EscritorioReal,
 } from '../../../../test/apoio/banco-real-emissao';
-import { dadosNotaTeste } from '../../../../test/apoio/pedido-teste';
-import { TransicaoInvalida } from '../../dominio/erros';
+import {
+  dadosNotaTeste,
+  CHAVE_ACESSO_TESTE,
+} from '../../../../test/apoio/pedido-teste';
+import { DadosPedidoCorrompidos, TransicaoInvalida } from '../../dominio/erros';
 import type { Pedido } from '../../dominio/pedido';
 import { RepositorioPedidosPrisma } from './repositorio-pedidos-prisma';
 import type { Prisma } from '@prisma/client';
@@ -352,6 +355,94 @@ describe('reivindicarProximo: lease e SKIP LOCKED', () => {
     } finally {
       await umaConexao.$disconnect();
     }
+  });
+});
+
+describe('cancelamento: coluna, documento e reivindicacao', () => {
+  const REGISTRADO = {
+    chaveIdempotencia: 'cancelamento-1',
+    hashCorpo: 'hash:cancelamento',
+    motivoCodigo: '2' as const,
+    justificativa: 'Servico nao prestado, pedido retirado pelo tomador',
+  };
+
+  beforeEach(async () => {
+    await banco.drenarElegiveis();
+  });
+
+  it('transitar para CANCELANDO grava o cancelamento; obter devolve igual', async () => {
+    const e = await novoEscritorio();
+    const id = await banco.criarPedido(e, {
+      estado: 'AUTORIZADA',
+      chaveAcesso: CHAVE_ACESSO_TESTE,
+    });
+
+    const ok = await repo().transitar(e.id, id, 'AUTORIZADA', 'CANCELANDO', {
+      cancelamento: REGISTRADO,
+    });
+
+    expect(ok).toBe(true);
+    expect((await lerPedido(e, id)).cancelamento).toEqual(REGISTRADO);
+  });
+
+  it('CANCELANDO sem cancelamento nunca e reivindicado; com cancelamento sim', async () => {
+    const e = await novoEscritorio();
+    const semRegistro = await banco.criarPedido(e, {
+      estado: 'CANCELANDO',
+      chaveAcesso: CHAVE_ACESSO_TESTE,
+    });
+
+    expect(await repo().reivindicarProximo(AGORA)).toBeNull();
+
+    const comRegistro = await banco.criarPedido(e, {
+      estado: 'CANCELANDO',
+      chaveAcesso: CHAVE_ACESSO_TESTE,
+      cancelamento: REGISTRADO,
+    });
+
+    expect((await repo().reivindicarProximo(AGORA))?.pedidoId).toBe(
+      comRegistro,
+    );
+    expect(semRegistro).not.toBe(comRegistro);
+  });
+
+  it('xmlEvento vira documento EVENTO_CANCELAMENTO na transicao CANCELADA', async () => {
+    const e = await novoEscritorio();
+    const id = await banco.criarPedido(e, {
+      estado: 'CANCELANDO',
+      chaveAcesso: CHAVE_ACESSO_TESTE,
+      cancelamento: REGISTRADO,
+    });
+
+    const ok = await repo().transitar(e.id, id, 'CANCELANDO', 'CANCELADA', {
+      xmlEvento: '<evento>cancelamento</evento>',
+      motivos: [],
+    });
+
+    expect(ok).toBe(true);
+    const tipos = await banco.tenantApp.comEscritorio(e.id, (tx) =>
+      tx.emissaoDocumento.findMany({
+        where: { pedidoId: id },
+        select: { tipo: true, conteudo: true },
+      }),
+    );
+    expect(tipos).toHaveLength(1);
+    expect(tipos[0].tipo).toBe('EVENTO_CANCELAMENTO');
+    expect(Buffer.from(tipos[0].conteudo).toString('utf8')).toBe(
+      '<evento>cancelamento</evento>',
+    );
+  });
+
+  it('cancelamento com forma invalida no banco e tratado como dado corrompido', async () => {
+    const e = await novoEscritorio();
+    const id = await banco.criarPedido(e, {
+      estado: 'CANCELANDO',
+      cancelamento: { chaveIdempotencia: 'so-isso' },
+    });
+
+    await expect(lerPedido(e, id)).rejects.toBeInstanceOf(
+      DadosPedidoCorrompidos,
+    );
   });
 });
 

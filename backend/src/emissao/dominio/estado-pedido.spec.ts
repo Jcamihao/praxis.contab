@@ -25,6 +25,7 @@ const PERMITIDAS: [EstadoPedido, EstadoPedido][] = [
   ['INCERTA', 'PENDENTE'],
   ['AUTORIZADA', 'CANCELANDO'],
   ['CANCELANDO', 'CANCELADA'],
+  ['CANCELANDO', 'AUTORIZADA'],
 ];
 
 const TODAS: [EstadoPedido, EstadoPedido][] = ESTADOS.flatMap((de) =>

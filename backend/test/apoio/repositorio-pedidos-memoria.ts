@@ -29,6 +29,7 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
   private readonly porChave = new Map<string, string>();
   private readonly ultimoNumero = new Map<string, number>();
   private readonly xmls = new Map<string, string>();
+  private readonly xmlsEvento = new Map<string, string>();
   private readonly criadosEm = new Map<string, Date>();
   private fila: Promise<unknown> = Promise.resolve();
   private sequencia = 0;
@@ -130,6 +131,10 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
     return this.xmls.get(pedidoId);
   }
 
+  xmlEventoDe(pedidoId: string): string | undefined {
+    return this.xmlsEvento.get(pedidoId);
+  }
+
   todos(): Pedido[] {
     return [...this.pedidos.values()];
   }
@@ -172,6 +177,8 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
       bloqueadoAte: null,
       chaveAcesso: null,
       motivos: [],
+      criadoEm: this.agora(),
+      cancelamento: null,
     };
     this.inserir(pedido);
     return { pedido, criado: true };
@@ -239,6 +246,8 @@ export class RepositorioPedidosMemoria implements RepositorioPedidos {
     this.pedidos.set(pedido.id, pedido);
     if (patch.xmlAutorizado !== undefined)
       this.xmls.set(pedido.id, patch.xmlAutorizado);
+    if (patch.xmlEvento !== undefined)
+      this.xmlsEvento.set(pedido.id, patch.xmlEvento);
   }
 }
 
@@ -274,5 +283,9 @@ function aplicarPatch(pedido: Pedido, patch: PatchPedido): Pedido {
         : pedido.bloqueadoAte,
     chaveAcesso: patch.chaveAcesso ?? pedido.chaveAcesso,
     motivos: patch.motivos ?? pedido.motivos,
+    cancelamento:
+      patch.cancelamento !== undefined
+        ? patch.cancelamento
+        : pedido.cancelamento,
   };
 }

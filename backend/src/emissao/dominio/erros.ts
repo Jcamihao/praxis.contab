@@ -219,3 +219,11 @@ export class GeradorPdfNaoConfigurado extends ErroDominio {
     );
   }
 }
+
+export class PedidoNaoCancelavel extends ErroDominio {
+  readonly codigo = 'PEDIDO_NAO_CANCELAVEL';
+
+  constructor(motivo: string) {
+    super(`Cancelamento indisponível: ${motivo}`);
+  }
+}

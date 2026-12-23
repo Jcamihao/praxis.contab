@@ -6,6 +6,7 @@ import {
 import { CNPJ_PRESTADOR, dadosNotaTeste } from '../../test/apoio/pedido-teste';
 import { ClienteSefinFalso } from '../../test/apoio/cliente-sefin-falso';
 import { MontadorDpsFalso } from '../../test/apoio/montador-dps-falso';
+import { MontadorEventoFalso } from '../../test/apoio/montador-evento-falso';
 import { ValidadorXsdFalso } from '../../test/apoio/validador-xsd-falso';
 import { AssinadorXmlFalso } from '../../test/apoio/assinador-xml-falso';
 import { RegistroChamadas } from '../../test/apoio/registro-chamadas';
@@ -106,6 +107,8 @@ function montar(
   const processar = new ProcessarPedido(
     pedidos,
     new MontadorDpsFalso(registro),
+    new MontadorEventoFalso(registro),
+    new ValidadorXsdFalso(registro),
     new ValidadorXsdFalso(registro),
     new AssinadorXmlFalso(registro),
     sefin,
@@ -275,6 +278,82 @@ describe('fluxo completo: solicitar, processar e gravar XML', () => {
     await passosAte(m.novoLaco());
 
     expect(m.sefin.abertasNoEnvio).toEqual([0]);
+  });
+});
+
+describe('fluxo de cancelamento: CANCELANDO ate CANCELADA', () => {
+  const REGISTRADO = {
+    chaveIdempotencia: 'fluxo-cancelamento-1',
+    hashCorpo: 'hash:fluxo',
+    motivoCodigo: '2' as const,
+    justificativa: 'Servico nao prestado, pedido retirado pelo tomador',
+  };
+
+  async function pedidoCancelando(e: EscritorioReal): Promise<string> {
+    return banco.criarPedido(e, {
+      estado: 'CANCELANDO',
+      chaveAcesso: '0'.repeat(45) + 'ABCD9',
+      cancelamento: REGISTRADO,
+    });
+  }
+
+  it('worker pega o CANCELANDO (mesma fila da emissao), envia e conclui com documento', async () => {
+    const { e, clientes, certificados } = await preparar();
+    const m = montar(clientes, certificados);
+    const id = await pedidoCancelando(e);
+    m.sefin.respondeEvento({ tipo: 'ACEITO', xml: '<evento-oficial/>' });
+
+    await passosAte(m.novoLaco());
+
+    expect((await pedidoDe(e, id)).estado).toBe('CANCELADA');
+    const docs = await documentosDe(e, id);
+    expect(docs.map((d) => d.tipo)).toEqual(['EVENTO_CANCELAMENTO']);
+    expect(Buffer.from(docs[0].conteudo).toString('utf8')).toBe(
+      '<evento-oficial/>',
+    );
+    expect(m.registro.ver().filter((v) => v === 'enviar-evento')).toHaveLength(
+      1,
+    );
+  });
+
+  it('timeout no evento: segue CANCELANDO e, na volta, consulta antes de reenviar', async () => {
+    const { e, clientes, certificados } = await preparar();
+    const m = montar(clientes, certificados);
+    const id = await pedidoCancelando(e);
+    m.sefin.falhaEvento(new Error('timeout de rede'));
+
+    await passosAte(m.novoLaco());
+
+    const depoisDoTimeout = await pedidoDe(e, id);
+    expect(depoisDoTimeout.estado).toBe('CANCELANDO');
+    expect(Number(depoisDoTimeout.tentativas)).toBe(1);
+
+    m.sefin.respondeConsultaEvento(true);
+    m.relogio.avancar(UMA_HORA);
+    await passosAte(m.novoLaco());
+
+    expect((await pedidoDe(e, id)).estado).toBe('CANCELADA');
+    const registro = m.registro.ver();
+    expect(registro.slice(-2)).toEqual(['enviar-evento', 'consultar-evento']);
+    expect(registro.filter((v) => v === 'enviar-evento')).toHaveLength(1);
+    expect(await documentosDe(e, id)).toHaveLength(0);
+  });
+
+  it('rejeicao da Sefin: nota volta para AUTORIZADA com o motivo, sem documento', async () => {
+    const { e, clientes, certificados } = await preparar();
+    const m = montar(clientes, certificados);
+    const id = await pedidoCancelando(e);
+    m.sefin.respondeEvento({
+      tipo: 'REJEITADO',
+      motivos: ['E0822: fora do prazo do municipio'],
+    });
+
+    await passosAte(m.novoLaco());
+
+    const pedido = await pedidoDe(e, id);
+    expect(pedido.estado).toBe('AUTORIZADA');
+    expect(pedido.motivos).toEqual(['E0822: fora do prazo do municipio']);
+    expect(await documentosDe(e, id)).toHaveLength(0);
   });
 });
 

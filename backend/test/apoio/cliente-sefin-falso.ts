@@ -1,6 +1,7 @@
 import type {
   ClienteSefin,
   ConsultaDps,
+  ConsultaEventoCancelamento,
   ResultadoEnvio,
   ResultadoEvento,
 } from '../../src/emissao/dominio/portas/cliente-sefin';
@@ -11,6 +12,10 @@ export class ClienteSefinFalso implements ClienteSefin {
     Promise.resolve({ tipo: 'INCERTA' });
   private respostaConsulta: () => Promise<ConsultaDps> = () =>
     Promise.resolve({ existe: false });
+  private respostaEvento: () => Promise<ResultadoEvento> = () =>
+    Promise.resolve({ tipo: 'INCERTO' });
+  private respostaConsultaEvento: () => Promise<ConsultaEventoCancelamento> =
+    () => Promise.resolve({ confirmado: false });
 
   constructor(private readonly registro: RegistroChamadas) {}
 
@@ -30,6 +35,22 @@ export class ClienteSefinFalso implements ClienteSefin {
     this.respostaConsulta = () => Promise.reject(erro);
   }
 
+  respondeEvento(resultado: ResultadoEvento): void {
+    this.respostaEvento = () => Promise.resolve(resultado);
+  }
+
+  falhaEvento(erro: Error): void {
+    this.respostaEvento = () => Promise.reject(erro);
+  }
+
+  respondeConsultaEvento(confirmado: boolean): void {
+    this.respostaConsultaEvento = () => Promise.resolve({ confirmado });
+  }
+
+  falhaConsultaEvento(erro: Error): void {
+    this.respostaConsultaEvento = () => Promise.reject(erro);
+  }
+
   enviarDps(): Promise<ResultadoEnvio> {
     this.registro.registrar('enviar');
     return this.respostaEnvio();
@@ -41,8 +62,12 @@ export class ClienteSefinFalso implements ClienteSefin {
   }
 
   enviarEvento(): Promise<ResultadoEvento> {
-    return Promise.reject(
-      new Error('enviarEvento fora do escopo da Tarefa 5a'),
-    );
+    this.registro.registrar('enviar-evento');
+    return this.respostaEvento();
+  }
+
+  consultarEventoCancelamento(): Promise<ConsultaEventoCancelamento> {
+    this.registro.registrar('consultar-evento');
+    return this.respostaConsultaEvento();
   }
 }

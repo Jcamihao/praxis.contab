@@ -22,6 +22,9 @@ export interface Env {
   EMISSAO_DANFSE_URL?: string;
   // Opcional: intervalo do worker de emissao em ms. Ausente = worker desligado.
   EMISSAO_WORKER_INTERVALO_MS?: number;
+  // Opcional: prazo (dias) para aceitar pedido de cancelamento. Ausente = a Sefin decide (E0822).
+  // O valor por municipio vem do convenio da Sefin, ainda nao verificado; nunca fixar constante.
+  EMISSAO_PRAZO_CANCELAMENTO_DIAS?: number;
 }
 
 const TAMANHO_MINIMO_JWT_SECRET = 32;
@@ -197,6 +200,18 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     }
   }
 
+  const prazoBruto = origem.EMISSAO_PRAZO_CANCELAMENTO_DIAS;
+  let EMISSAO_PRAZO_CANCELAMENTO_DIAS: number | undefined;
+  if (prazoBruto !== undefined && prazoBruto !== '') {
+    if (ehInteiroPositivo(prazoBruto) && Number(prazoBruto) <= 36_500) {
+      EMISSAO_PRAZO_CANCELAMENTO_DIAS = Number(prazoBruto);
+    } else {
+      problemas.push(
+        'EMISSAO_PRAZO_CANCELAMENTO_DIAS (precisa ser inteiro entre 1 e 36500)',
+      );
+    }
+  }
+
   // Origem do front aceita no CSRF. Padrao de dev; em producao deve vir preenchida.
   const corsBruto = origem.CORS_ORIGIN;
   let CORS_ORIGIN = 'http://localhost:4200';
@@ -235,5 +250,6 @@ export function validarEnv(origem: NodeJS.ProcessEnv = process.env): Env {
     EMISSAO_AMBIENTE,
     EMISSAO_DANFSE_URL,
     EMISSAO_WORKER_INTERVALO_MS,
+    EMISSAO_PRAZO_CANCELAMENTO_DIAS,
   };
 }

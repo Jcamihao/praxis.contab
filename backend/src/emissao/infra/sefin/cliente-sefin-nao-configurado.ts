@@ -14,4 +14,8 @@ export class ClienteSefinNaoConfigurado implements ClienteSefin {
   enviarEvento(): never {
     throw new SefinNaoConfigurada();
   }
+
+  consultarEventoCancelamento(): never {
+    throw new SefinNaoConfigurada();
+  }
 }

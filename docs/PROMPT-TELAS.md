@@ -74,12 +74,12 @@ Prompt de entrada para o Claude Code Design, que vai desenhar e implementar o fr
 - Mostrar a validade e alertar quando faltar pouco para vencer (a regra do limite de dias é decisão de produto, em aberto).
 
 ### 2.7 Emissão de NFS-e (módulo `emissao`)
-Só aparece se `modulos` inclui `emissao`. Escopo desta primeira entrega: NFS-e padrão nacional, só para clientes **Simples Nacional (CRT 1, incluindo MEI)**. Cliente com outro regime recebe `422 REGIME_NAO_SUPORTADO`: esconder ou desabilitar "Emitir" para ele, com o motivo em texto. Rotas de **baixar XML/PDF já existem** (bloco "Documentos" abaixo); ainda **sem rotas** de cancelar e pré-visualizar IBS/CBS (próximas tarefas); não desenhar essas ações como funcionais.
+Só aparece se `modulos` inclui `emissao`. Escopo desta primeira entrega: NFS-e padrão nacional, só para clientes **Simples Nacional (CRT 1, incluindo MEI)**. Cliente com outro regime recebe `422 REGIME_NAO_SUPORTADO`: esconder ou desabilitar "Emitir" para ele, com o motivo em texto. Rotas de **baixar XML/PDF e de cancelar já existem** (blocos "Documentos" e "Cancelamento" abaixo); ainda **sem rota** de pré-visualizar IBS/CBS (próxima tarefa); não desenhar essa ação como funcional.
 
 **Lista de emissões** (`GET /emissoes?clienteId=&cursor=&limite=`)
 - Mais recente primeiro. Paginação por cursor: botão "carregar mais" usando `proximoCursor` (`null` = última página). `limite` de 1 a 100 (padrão 20). Filtro opcional por cliente.
 - Cada linha traz só: `id`, `clienteId`, `estado`, `serie`, `numeroDps`, `chaveAcesso`, `motivos`, `criadoEm`, `atualizadoEm`. **Não vem** nome do cliente, valor, descrição nem tomador: o nome do cliente se obtém cruzando `clienteId` com `GET /clientes`. Valor e descrição ainda não existem na resposta (lacuna conhecida do back; não inventar na tela).
-- Enquanto houver emissão em `PENDENTE`, `ENVIANDO` ou `INCERTA`, reconsultar com intervalo de alguns segundos (parar ao sair da tela ou quando todas terminarem).
+- Enquanto houver emissão em `PENDENTE`, `ENVIANDO`, `INCERTA` ou `CANCELANDO`, reconsultar com intervalo de alguns segundos (parar ao sair da tela ou quando todas terminarem).
 
 **Nova emissão** (`POST /emissoes`, 202)
 - Cabeçalho `Idempotency-Key` obrigatório: gerar um identificador único (1 a 128 caracteres: letras, números, `_`, `-`) **por tentativa de emissão** e **reusar o mesmo** se o usuário clicar de novo ou se a rede falhar (a repetição devolve o mesmo pedido, `reaproveitado: true`, sem duplicar nota). Gerar outro só quando o usuário editar o formulário. Mesma chave com formulário diferente dá `409 IDEMPOTENCY_KEY_REUTILIZADA`.
@@ -96,9 +96,10 @@ Mostrar o estado em linguagem simples (mapeamento obrigatório):
 | `PENDENTE` | "Na fila para envio" | aguardar |
 | `ENVIANDO` | "Enviando à Receita" | aguardar |
 | `INCERTA` | "Confirmando com a Receita" (não sabemos se a nota saiu; o sistema confere sozinho antes de tentar de novo) | aguardar; **nunca** oferecer "emitir de novo" |
-| `AUTORIZADA` | "Nota autorizada" + chave de acesso | copiar chave; baixar XML/PDF (bloco "Documentos") |
+| `AUTORIZADA` | "Nota autorizada" + chave de acesso | copiar chave; baixar XML/PDF (bloco "Documentos"); cancelar (bloco "Cancelamento") |
 | `REJEITADA` | "Recusada pela Receita" + `motivos` | corrigir e criar **nova** emissão (nova `Idempotency-Key`); não reenvia sozinha |
-| `CANCELANDO` / `CANCELADA` | "Cancelando" / "Cancelada" | baixar XML/PDF continua disponível (o PDF de cancelada sai com o canhoto "CANCELADA"); ação de cancelar só quando a tarefa de cancelamento existir |
+| `CANCELANDO` | "Cancelando" (o evento sai em segundos; reconsultar) | aguardar; baixar XML/PDF continua disponível |
+| `CANCELADA` | "Cancelada" | baixar XML/PDF continua disponível (o PDF de cancelada sai com o canhoto "CANCELADA") |
 - `motivos` são códigos e descrições da Receita: exibir como lista, sem esconder.
 - `404 NAO_ENCONTRADO` (inexistente ou de outro escritório, mesma resposta): tela "não encontrado".
 - Aviso de produto: a primeira entrega roda na **produção restrita** da Receita (ambiente de testes, sem validade jurídica) até o dono liberar produção; mostrar uma faixa "ambiente de testes" quando a configuração indicar (o back ainda não expõe esse dado; tratar como configuração do front por ora).
@@ -109,6 +110,14 @@ Mostrar o estado em linguagem simples (mapeamento obrigatório):
 - Resposta: o binário com `Content-Disposition: attachment` (nome derivado da chave de acesso). Baixar com `fetch` + `blob` mantendo cookie, ou abrir em aba autenticada; não montar o nome no front.
 - O PDF é gerado sob demanda na primeira vez: a primeira chamada pode demorar alguns segundos (mostrar "gerando PDF…"). Se o gerador estiver fora: `502 GERACAO_PDF_FALHOU` ou `503 GERADOR_PDF_NAO_CONFIGURADO` — oferecer "tentar de novo"; a nota continua autorizada, nada se perde. O XML nunca depende do gerador.
 
+**Cancelamento da emissão** (`POST /emissoes/:id/cancelamento`, 202 → `{ "estado": "CANCELANDO" }`)
+- Só `AUTORIZADA` pode cancelar (demais estados: `409 CONFLITO`; nota já `CANCELADA` ou cancelamento em andamento é a mesma resposta). Confirmar em modal antes de chamar.
+- Cabeçalho `Idempotency-Key` obrigatório, mesma regra da emissão: gerar uma chave por tentativa de cancelamento e **reusar** em clique repetido/rede falha (repetição devolve o estado atual, sem preparar dois eventos). Nova tentativa só com chave nova.
+- Corpo: `motivoCodigo` (`"1"` erro na emissão, `"2"` serviço não prestado, `"9"` outros — oferecer como opções) e `justificativa` (15 a 255 caracteres, texto livre; o limite aparece no contador da tela). Fora disso: `400 VALIDACAO`.
+- 202 não é o cancelamento pronto: o pedido entra em `CANCELANDO` e o worker envia o evento. Voltar ao detalhe e reconsultar até `CANCELADA` ou volta para `AUTORIZADA`.
+- Se a Receita rejeitar o evento, o pedido **volta para `AUTORIZADA`** com `motivos` (ex.: `E0822` fora do prazo do município) — a nota continua válida. Mostrar os motivos junto do estado e oferecer novo cancelamento com **nova** `Idempotency-Key` (prazo é regra do município, decidida pela Receita).
+- Prazo: o back local hoje **não** bloquea por data (deixa a Receita decidir); não prometer prazo na tela.
+
 ## 3. Decisões do dono ainda abertas (afetam as telas)
 
 1. Versão do Angular e design system (a stack já é Angular).
@@ -118,9 +127,11 @@ Mostrar o estado em linguagem simples (mapeamento obrigatório):
 5. Tratamento de CRT 2 (hoje `pendente`).
 6. Classificação de IBS/CBS (CST e cClassTrib) na emissão: quem informa e em que tela (bloqueia o cálculo pré-emissão, Tarefa 6b).
 7. Quando liberar produção (hoje só produção restrita) e como mostrar o ambiente na tela.
+8. Prazo de cancelamento por município (hoje a decisão é da Receita; o valor do convênio municipal ainda não foi verificado). Se o back passar a limitar localmente (`EMISSAO_PRAZO_CANCELAMENTO_DIAS`), a tela deve mostrar o prazo.
 
 ## 4. Changelog deste arquivo
 
+- 2026-12-22: seção 2.7 ganha o bloco "Cancelamento da emissão" (POST /emissoes/:id/cancelamento — Tarefa 8); estados AUTORIZADA/CANCELANDO/CANCELADA ajustados e decisão aberta 8 (prazo por município).
 - 2026-12-22: seção 2.7 ganha o bloco "Documentos da emissão" (baixar XML e PDF — Tarefa 7) e as linhas AUTORIZADA/CANCELADA da tabela de estados passam a oferecer o download.
 - 2026-12-21: seção 2.7 (emissão de NFS-e) detalhada a partir das rotas da Tarefa 6a: lista com cursor, nova emissão com `Idempotency-Key`, detalhe com mapeamento de estados.
 - 2026-12-20: stack do front fixada como Angular.
