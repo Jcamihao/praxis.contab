@@ -1,5 +1,6 @@
 import type { DadosDps } from './dps';
 import type { EstadoPedido } from './estado-pedido';
+import type { CancelamentoRegistrado } from './cancelamento';
 
 export type DadosNota = Omit<
   DadosDps,
@@ -22,6 +23,8 @@ export type Pedido = {
   bloqueadoAte: Date | null;
   chaveAcesso: string | null;
   motivos: string[];
+  criadoEm: Date;
+  cancelamento: CancelamentoRegistrado | null;
 };
 
 // Resumo publico do pedido: sem dados da nota, sem XML e sem certificado.
@@ -45,6 +48,8 @@ export type PatchPedido = {
   chaveAcesso?: string;
   motivos?: string[];
   xmlAutorizado?: string;
+  xmlEvento?: string;
+  cancelamento?: CancelamentoRegistrado | null;
 };
 
 // Base do hash de idempotencia: mesma nota, mesmo texto, independente da ordem das chaves.

@@ -9,13 +9,14 @@ export type EstadoPedido =
   | 'CANCELANDO'
   | 'CANCELADA';
 
-// REJEITADA e CANCELADA nao tem saida.
+// REJEITADA e CANCELADA nao tem saida. AUTORIZADA de volta: a Sefin recusou o evento de
+// cancelamento e a nota segue valida; o escritorio pode tentar de novo com outro motivo.
 const TRANSICOES: Record<EstadoPedido, readonly EstadoPedido[]> = {
   PENDENTE: ['ENVIANDO', 'REJEITADA'],
   ENVIANDO: ['AUTORIZADA', 'REJEITADA', 'INCERTA'],
   INCERTA: ['AUTORIZADA', 'PENDENTE'],
   AUTORIZADA: ['CANCELANDO'],
-  CANCELANDO: ['CANCELADA'],
+  CANCELANDO: ['CANCELADA', 'AUTORIZADA'],
   REJEITADA: [],
   CANCELADA: [],
 };

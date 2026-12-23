@@ -3,6 +3,8 @@ import type { DadosNota, Pedido } from '../../src/emissao/dominio/pedido';
 export const ESCRITORIO_ID = 'escritorio-1';
 export const CLIENTE_ID = 'cliente-1';
 export const CNPJ_PRESTADOR = '11111111000111';
+// Chave no padrao do XSD (50 posicoes): 9+14+22+4+1.
+export const CHAVE_ACESSO_TESTE = `${'0'.repeat(45)}ABCD9`;
 
 export function dadosNotaTeste(): DadosNota {
   return {
@@ -33,6 +35,8 @@ export function pedidoTeste(sobrescrito: Partial<Pedido> = {}): Pedido {
     bloqueadoAte: null,
     chaveAcesso: null,
     motivos: [],
+    criadoEm: new Date('2026-12-22T12:00:00Z'),
+    cancelamento: null,
     ...sobrescrito,
   };
 }
