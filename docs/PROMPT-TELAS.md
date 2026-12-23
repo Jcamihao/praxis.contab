@@ -49,6 +49,7 @@ Prompt de entrada para o Claude Code Design, que vai desenhar e implementar o fr
 ### 2.4 Lista de conferências
 - `GET /conferencias`: mais recente primeiro. Linha: data, `status` (`processando` ou `concluida`), totais `ok / divergente / simulado / erro`.
 - Enquanto houver `processando`, consultar de novo (polling a cada poucos segundos, com parada ao concluir ou ao sair da tela).
+- As NFS-e emitidas pelo próprio sistema aparecem aqui **automaticamente**: cada nota autorizada chega como uma conferência nova com um único documento (`nfse-<chave>.xml`, já vinculado ao cliente). Não é upload do contador; não criar ação de "enviar para a conferência" — a entrega é do back. Se o contador subir o XML da mesma nota de novo, ele é descartado como duplicata (mesma limitação do item 2.3).
 
 ### 2.5 Resultado da conferência
 - `GET /conferencias/:id`. Cabeçalho: data, status, totais e o **aviso fixo**.
@@ -132,6 +133,7 @@ Mostrar o estado em linguagem simples (mapeamento obrigatório):
 ## 4. Changelog deste arquivo
 
 - 2026-12-22: seção 2.7 ganha o bloco "Cancelamento da emissão" (POST /emissoes/:id/cancelamento — Tarefa 8); estados AUTORIZADA/CANCELANDO/CANCELADA ajustados e decisão aberta 8 (prazo por município).
+- 2026-12-22: seção 2.4 ganha a entrega automática da NFS-e autorizada (Tarefa 9): uma conferência por nota, documento único `nfse-<chave>.xml`.
 - 2026-12-22: seção 2.7 ganha o bloco "Documentos da emissão" (baixar XML e PDF — Tarefa 7) e as linhas AUTORIZADA/CANCELADA da tabela de estados passam a oferecer o download.
 - 2026-12-21: seção 2.7 (emissão de NFS-e) detalhada a partir das rotas da Tarefa 6a: lista com cursor, nova emissão com `Idempotency-Key`, detalhe com mapeamento de estados.
 - 2026-12-20: stack do front fixada como Angular.
