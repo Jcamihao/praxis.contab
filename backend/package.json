@@ -84,6 +84,7 @@
     ],
     "coverageDirectory": "<rootDir>/coverage",
     "testEnvironment": "node",
+    "maxWorkers": 1,
     "roots": [
       "<rootDir>/src",
       "<rootDir>/test"
