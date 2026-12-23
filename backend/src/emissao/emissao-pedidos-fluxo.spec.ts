@@ -7,6 +7,7 @@ import { CNPJ_PRESTADOR, dadosNotaTeste } from '../../test/apoio/pedido-teste';
 import { ClienteSefinFalso } from '../../test/apoio/cliente-sefin-falso';
 import { MontadorDpsFalso } from '../../test/apoio/montador-dps-falso';
 import { MontadorEventoFalso } from '../../test/apoio/montador-evento-falso';
+import { EntregaConferenciaFalso } from '../../test/apoio/entrega-conferencia-falsa';
 import { ValidadorXsdFalso } from '../../test/apoio/validador-xsd-falso';
 import { AssinadorXmlFalso } from '../../test/apoio/assinador-xml-falso';
 import { RegistroChamadas } from '../../test/apoio/registro-chamadas';
@@ -87,6 +88,7 @@ type Montagem = {
   solicitar: SolicitarEmissao;
   novoLaco: () => LacoEmissao;
   pedidos: RepositorioPedidosPrisma;
+  entrega: EntregaConferenciaFalso;
 };
 
 async function novoEscritorioComCertificado(): Promise<EscritorioReal> {
@@ -104,6 +106,7 @@ function montar(
   const tenant = new TenantContado(banco.app);
   const pedidos = new RepositorioPedidosPrisma(tenant, LEASE_MS);
   const sefin = new SefinVigiada(registro, tenant);
+  const entrega = new EntregaConferenciaFalso();
   const processar = new ProcessarPedido(
     pedidos,
     new MontadorDpsFalso(registro),
@@ -113,6 +116,7 @@ function montar(
     new AssinadorXmlFalso(registro),
     sefin,
     relogio,
+    entrega,
     {
       ambiente: 'PRODUCAO_RESTRITA',
       bloqueioMs: BLOQUEIO_MS,
@@ -137,6 +141,7 @@ function montar(
     tenant,
     solicitar,
     pedidos,
+    entrega,
     novoLaco: () =>
       new LacoEmissao(pedidos, processar, relogio, {
         ligado: false,
@@ -215,6 +220,14 @@ describe('fluxo completo: solicitar, processar e gravar XML', () => {
     const docs = await documentosDe(e, pedidoId);
     expect(docs.map((d) => d.tipo)).toEqual(['XML']);
     expect(Buffer.from(docs[0].conteudo).toString('utf8')).toBe('<nfse/>');
+    // A nota autorizada foi entregue a Conferencia com o mesmo XML gravado.
+    expect(m.entrega.entregas).toEqual([
+      {
+        escritorioId: e.id,
+        clienteId: e.clienteId,
+        xmlAutorizado: '<nfse/>',
+      },
+    ]);
   });
 
   it('Sefin INCERTA -> consulta -> AUTORIZADA com XML da consulta', async () => {
@@ -243,6 +256,13 @@ describe('fluxo completo: solicitar, processar e gravar XML', () => {
     expect(Buffer.from(docs[0].conteudo).toString('utf8')).toBe(
       '<nfse-consultada/>',
     );
+    expect(m.entrega.entregas).toEqual([
+      {
+        escritorioId: e.id,
+        clienteId: e.clienteId,
+        xmlAutorizado: '<nfse-consultada/>',
+      },
+    ]);
   });
 
   it('processo caiu com pedido ENVIANDO e bloqueio expirado: vira INCERTA e a Sefin nao recebe envio', async () => {

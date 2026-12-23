@@ -11,6 +11,7 @@ import type {
 } from '../dominio/portas/cliente-sefin';
 import type { MontadorDps } from '../dominio/portas/montador-dps';
 import type { MontadorEventoCancelamento } from '../dominio/portas/montador-evento';
+import type { EntregaConferencia } from '../dominio/portas/entrega-conferencia';
 import type { CancelamentoRegistrado } from '../dominio/cancelamento';
 import type { RepositorioPedidos } from '../dominio/portas/repositorio-pedidos';
 import type { Relogio } from '../dominio/portas/relogio';
@@ -43,6 +44,7 @@ export class ProcessarPedido {
     private readonly assinador: AssinadorXml,
     private readonly sefin: ClienteSefin,
     private readonly relogio: Relogio,
+    private readonly entrega: EntregaConferencia,
     private readonly config: ConfigProcessarPedido,
   ) {}
 
@@ -161,8 +163,8 @@ export class ProcessarPedido {
     agora: Date,
   ): Promise<void> {
     switch (resultado.tipo) {
-      case 'AUTORIZADA':
-        await this.pedidos.transitar(
+      case 'AUTORIZADA': {
+        const aplicou = await this.pedidos.transitar(
           pedido.escritorioId,
           pedido.id,
           'ENVIANDO',
@@ -173,7 +175,9 @@ export class ProcessarPedido {
             bloqueadoAte: null,
           },
         );
+        if (aplicou) await this.entregarNota(pedido, resultado.xml);
         return;
+      }
       case 'REJEITADA':
         // DPS duplicada: a anterior pode ter sido autorizada. Consulta antes de rejeitar.
         if (indicaDpsDuplicada(resultado.motivos)) {
@@ -229,7 +233,7 @@ export class ProcessarPedido {
       return;
     }
     if (consulta.existe) {
-      await this.pedidos.transitar(
+      const aplicou = await this.pedidos.transitar(
         pedido.escritorioId,
         pedido.id,
         'INCERTA',
@@ -240,6 +244,7 @@ export class ProcessarPedido {
           proximaTentativaEm: null,
         },
       );
+      if (aplicou) await this.entregarNota(pedido, consulta.xml);
       return;
     }
     await this.pedidos.transitar(
@@ -251,6 +256,20 @@ export class ProcessarPedido {
         proximaTentativaEm: backoff(pedido.tentativas, agora),
       },
     );
+  }
+
+  // Entrega depois do commit da autorizacao: nunca volta o pedido e nunca derruba o passo.
+  // O adaptador loga e agenda as novas tentativas; aqui so impedimos que a falha vaze.
+  private async entregarNota(pedido: Pedido, xml: string): Promise<void> {
+    try {
+      await this.entrega.entregar({
+        escritorioId: pedido.escritorioId,
+        clienteId: pedido.clienteId,
+        xmlAutorizado: xml,
+      });
+    } catch {
+      // falha de entrega: o adaptador cuida da nova tentativa
+    }
   }
 
   // Cancelamento: igual ao envio da DPS, nunca reenvia as cegas. Ja tentou? Consulta antes.

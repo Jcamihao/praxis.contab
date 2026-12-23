@@ -15,3 +15,4 @@ export const REPOSITORIO_PEDIDOS = Symbol('RepositorioPedidos');
 export const CALCULADOR_HASH = Symbol('CalculadorHash');
 export const REPOSITORIO_DOCUMENTOS = Symbol('RepositorioDocumentos');
 export const GERADOR_PDF = Symbol('GeradorPdf');
+export const ENTREGA_CONFERENCIA = Symbol('EntregaConferencia');

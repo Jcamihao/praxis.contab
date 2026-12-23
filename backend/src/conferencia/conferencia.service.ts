@@ -188,6 +188,22 @@ export class ConferenciaService {
     this.fila.enfileirar(() => this.processarSeguro(escritorioId, documentoId));
   }
 
+  // Entrega automática (módulo emissão): diz se a chave já tem documento, para o adaptador
+  // não chamar criar de novo e deixar conferência vazia. A garantia final continua sendo a
+  // unique (escritorioId, chaveAcesso) do banco.
+  async chaveJaRecebida(
+    escritorioId: string,
+    chaveAcesso: string,
+  ): Promise<boolean> {
+    const documento = await this.tenant.comEscritorio(escritorioId, (tx) =>
+      tx.documento.findUnique({
+        where: { escritorioId_chaveAcesso: { escritorioId, chaveAcesso } },
+        select: { id: true },
+      }),
+    );
+    return documento !== null;
+  }
+
   // Só para teste: espera a fila de cálculo esvaziar. Fora da API pública (index.ts).
   aguardarFila(): Promise<void> {
     return this.fila.aguardar();
