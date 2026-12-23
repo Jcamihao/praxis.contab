@@ -150,12 +150,17 @@ function coletarXmls(valor: unknown, saida: string[]): void {
 }
 
 // O evento registrado traz a chave da NFS-e e a descricao ou o codigo do evento.
+// O codigo so vale como elemento do leiaute (grupo <e101101> do XSD de eventos
+// 1.02): digito solto em timestamp ou protocolo de OUTRO evento nao pode
+// confirmar cancelamento.
 export function eventoCancelamentoConfirmado(
   xmls: string,
   chave: string,
 ): boolean {
   if (xmls === '') return false;
-  return xmls.includes(chave) && /101101|Cancelamento de NFS-e/.test(xmls);
+  return (
+    xmls.includes(chave) && /<e101101[\s/>]|Cancelamento de NFS-e/.test(xmls)
+  );
 }
 
 function lerSucessoEnvio(corpo: string): RespostaEnvio {

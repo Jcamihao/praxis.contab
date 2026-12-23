@@ -237,4 +237,14 @@ describe('consulta de eventos (campos nao verificados)', () => {
     const xmls = '<evento><chNFSe>OUTRA123</chNFSe><e101101/></evento>';
     expect(eventoCancelamentoConfirmado(xmls, CHAVE)).toBe(false);
   });
+
+  it('outro evento da nota com 101101 em campo de dados nao confirma (so o grupo e101101)', () => {
+    // e105102 (cancelamento por substituicao) nao e o nosso evento 101101:
+    // digito solto de timestamp ou protocolo nao pode virar CANCELADA.
+    const xmls =
+      `<evento><chNFSe>${CHAVE}</chNFSe><e105102>` +
+      `<dhReg>2026-10-11T01:01:01-03:00</dhReg><nProt>101101</nProt>` +
+      `</e105102></evento>`;
+    expect(eventoCancelamentoConfirmado(xmls, CHAVE)).toBe(false);
+  });
 });
