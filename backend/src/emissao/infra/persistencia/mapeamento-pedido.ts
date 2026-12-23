@@ -1,6 +1,8 @@
 import type { EmissaoPedido } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { DadosPedidoCorrompidos } from '../../dominio/erros';
+import type { CancelamentoRegistrado } from '../../dominio/cancelamento';
+import { heMotivoCancelamento } from '../../dominio/cancelamento';
 import type { DadosNota, Pedido } from '../../dominio/pedido';
 import type { EstadoPedido } from '../../dominio/estado-pedido';
 
@@ -24,6 +26,8 @@ export function paraPedido(linha: EmissaoPedido): Pedido {
     bloqueadoAte: linha.bloqueadoAte,
     chaveAcesso: linha.chaveAcesso,
     motivos: linha.motivos,
+    criadoEm: linha.criadoEm,
+    cancelamento: cancelamentoDeJson(linha.cancelamento),
   };
 }
 
@@ -55,4 +59,33 @@ function formaMinimaValida(valor: unknown): valor is Record<string, unknown> {
 
 function registro(valor: unknown): valor is Record<string, unknown> {
   return typeof valor === 'object' && valor !== null && !Array.isArray(valor);
+}
+
+// Cancelamento foi gravado por nos; forma errada aqui e banco corrompido ou mao intencionada.
+export function cancelamentoDeJson(
+  valor: unknown,
+): CancelamentoRegistrado | null {
+  if (valor === null || valor === undefined) return null;
+  if (
+    !registro(valor) ||
+    typeof valor.chaveIdempotencia !== 'string' ||
+    typeof valor.hashCorpo !== 'string' ||
+    typeof valor.motivoCodigo !== 'string' ||
+    !heMotivoCancelamento(valor.motivoCodigo) ||
+    typeof valor.justificativa !== 'string'
+  ) {
+    throw new DadosPedidoCorrompidos();
+  }
+  return {
+    chaveIdempotencia: valor.chaveIdempotencia,
+    hashCorpo: valor.hashCorpo,
+    motivoCodigo: valor.motivoCodigo,
+    justificativa: valor.justificativa,
+  };
+}
+
+export function cancelamentoParaJson(
+  cancelamento: CancelamentoRegistrado,
+): Prisma.InputJsonObject {
+  return { ...cancelamento };
 }

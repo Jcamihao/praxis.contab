@@ -16,7 +16,11 @@ import type {
 } from '../../dominio/portas/repositorio-pedidos';
 import { LeituraPedidosPrisma } from './leitura-pedidos-prisma';
 import { ReivindicadorPedidosPrisma } from './reivindicador-pedidos-prisma';
-import { dadosParaJson, paraPedido } from './mapeamento-pedido';
+import {
+  dadosParaJson,
+  paraPedido,
+  cancelamentoParaJson,
+} from './mapeamento-pedido';
 
 type Transacao = Prisma.TransactionClient;
 
@@ -100,7 +104,22 @@ export class RepositorioPedidosPrisma implements RepositorioPedidos {
       });
       if (!alteradas) return false;
       if (patch.xmlAutorizado !== undefined) {
-        await gravarXml(tx, escritorioId, pedidoId, patch.xmlAutorizado);
+        await gravarDocumento(
+          tx,
+          escritorioId,
+          pedidoId,
+          'XML',
+          patch.xmlAutorizado,
+        );
+      }
+      if (patch.xmlEvento !== undefined) {
+        await gravarDocumento(
+          tx,
+          escritorioId,
+          pedidoId,
+          'EVENTO_CANCELAMENTO',
+          patch.xmlEvento,
+        );
       }
       return true;
     });
@@ -214,17 +233,18 @@ async function reservarProximoNumero(
   return BigInt(proximo);
 }
 
-async function gravarXml(
+async function gravarDocumento(
   tx: Transacao,
   escritorioId: string,
   pedidoId: string,
+  tipo: string,
   xml: string,
 ): Promise<void> {
   await tx.emissaoDocumento.create({
     data: {
       escritorioId,
       pedidoId,
-      tipo: 'XML',
+      tipo,
       conteudo: new Uint8Array(Buffer.from(xml, 'utf8')),
     },
   });
@@ -242,6 +262,12 @@ function dadosDoPatch(
     bloqueadoAte: patch.bloqueadoAte,
     chaveAcesso: patch.chaveAcesso,
     motivos: patch.motivos === undefined ? undefined : { set: patch.motivos },
+    cancelamento:
+      patch.cancelamento === undefined
+        ? undefined
+        : patch.cancelamento === null
+          ? Prisma.DbNull
+          : cancelamentoParaJson(patch.cancelamento),
   };
 }
 
