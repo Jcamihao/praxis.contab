@@ -8,6 +8,7 @@ import {
   MontadorEventoFalso,
   XML_EVENTO_SEGREDO,
 } from '../../../test/apoio/montador-evento-falso';
+import { EntregaConferenciaFalso } from '../../../test/apoio/entrega-conferencia-falsa';
 import {
   CHAVE_ACESSO_TESTE,
   CNPJ_PRESTADOR,
@@ -43,6 +44,7 @@ type Cenario = {
   validadorEvento: ValidadorXsdFalso;
   assinador: AssinadorXmlFalso;
   sefin: ClienteSefinFalso;
+  entrega: EntregaConferenciaFalso;
 };
 
 function cenario(sobrescrito: Partial<Pedido> = {}): Cenario {
@@ -52,6 +54,7 @@ function cenario(sobrescrito: Partial<Pedido> = {}): Cenario {
   const validadorEvento = new ValidadorXsdFalso(registro);
   const assinador = new AssinadorXmlFalso(registro);
   const sefin = new ClienteSefinFalso(registro);
+  const entrega = new EntregaConferenciaFalso();
   repo.inserir(
     pedidoTeste({
       id: ID,
@@ -71,6 +74,7 @@ function cenario(sobrescrito: Partial<Pedido> = {}): Cenario {
     assinador,
     sefin,
     new RelogioFalso(AGORA),
+    entrega,
     CONFIG,
   );
   return {
@@ -81,6 +85,7 @@ function cenario(sobrescrito: Partial<Pedido> = {}): Cenario {
     validadorEvento,
     assinador,
     sefin,
+    entrega,
   };
 }
 
@@ -142,6 +147,8 @@ describe('ProcessarPedido em CANCELANDO', () => {
     expect(pedido.motivos).toEqual(['E0822 fora do prazo']);
     expect(pedido.cancelamento).toEqual(REGISTRADO);
     expect(c.repo.xmlEventoDe(ID)).toBeUndefined();
+    // A nota ja foi entregue na primeira autorizacao: voltar para AUTORIZADA nao reentrega.
+    expect(c.entrega.entregas).toHaveLength(0);
   });
 
   it('timeout no evento: fica CANCELANDO com adiamento e bloqueio, nunca marca CANCELADA', async () => {

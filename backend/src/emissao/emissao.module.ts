@@ -21,8 +21,13 @@ import {
   ESQUEMA_EVENTO,
   ValidadorXsdNacional,
 } from './infra/dps/validador-xsd-nacional';
-import { ClientesService, ConferenciaModule } from '../conferencia';
+import {
+  ClientesService,
+  ConferenciaModule,
+  ConferenciaService,
+} from '../conferencia';
 import { LeitorClienteConferencia } from './infra/conferencia/leitor-cliente-conferencia';
+import { EntregaConferenciaAdaptador } from './infra/conferencia/entrega-conferencia-adaptador';
 import { ConsultarEmissao } from './aplicacao/consultar-emissao';
 import { BaixarDocumento } from './aplicacao/baixar-documento';
 import { EmitirNfse } from './aplicacao/emitir-nfse';
@@ -42,6 +47,7 @@ import {
   CIFRADOR_SEGREDO,
   CALCULADOR_HASH,
   CLIENTE_SEFIN,
+  ENTREGA_CONFERENCIA,
   GERADOR_PDF,
   LEITOR_CERTIFICADO,
   LEITOR_CLIENTE,
@@ -66,6 +72,7 @@ import type { MontadorEventoCancelamento } from './dominio/portas/montador-event
 import type { ValidadorXsd } from './dominio/portas/validador-xsd';
 import type { AssinadorXml } from './dominio/portas/assinador-xml';
 import type { ClienteSefin } from './dominio/portas/cliente-sefin';
+import type { EntregaConferencia } from './dominio/portas/entrega-conferencia';
 import type { CalculadorHash } from './dominio/portas/calculador-hash';
 import type { RepositorioDocumentos } from './dominio/portas/repositorio-documentos';
 import type { GeradorPdf } from './dominio/portas/gerador-pdf';
@@ -260,6 +267,13 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
       ) => new BaixarDocumento(pedidos, documentos, gerador),
     },
     {
+      // Entrega da nota autorizada: o adaptador usa so a interface publica da Conferencia.
+      provide: ENTREGA_CONFERENCIA,
+      inject: [ConferenciaService],
+      useFactory: (conferencia: ConferenciaService): EntregaConferencia =>
+        new EntregaConferenciaAdaptador(conferencia),
+    },
+    {
       provide: ProcessarPedido,
       inject: [
         REPOSITORIO_PEDIDOS,
@@ -270,6 +284,7 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
         ASSINADOR_XML,
         CLIENTE_SEFIN,
         RELOGIO,
+        ENTREGA_CONFERENCIA,
       ],
       useFactory: (
         pedidos: RepositorioPedidos,
@@ -280,6 +295,7 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
         assinador: AssinadorXml,
         sefin: ClienteSefin,
         relogio: Relogio,
+        entrega: EntregaConferencia,
       ) =>
         new ProcessarPedido(
           pedidos,
@@ -290,6 +306,7 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
           assinador,
           sefin,
           relogio,
+          entrega,
           {
             ambiente: ambienteConfigurado(),
             bloqueioMs: BLOQUEIO_ENVIO_MS,

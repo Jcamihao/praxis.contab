@@ -10,6 +10,7 @@ import { AssinadorXmlFalso } from '../../../test/apoio/assinador-xml-falso';
 import { ClienteSefinFalso } from '../../../test/apoio/cliente-sefin-falso';
 import { MontadorDpsFalso } from '../../../test/apoio/montador-dps-falso';
 import { MontadorEventoFalso } from '../../../test/apoio/montador-evento-falso';
+import { EntregaConferenciaFalso } from '../../../test/apoio/entrega-conferencia-falsa';
 import { pedidoTeste, ESCRITORIO_ID } from '../../../test/apoio/pedido-teste';
 import { RegistroChamadas } from '../../../test/apoio/registro-chamadas';
 import { RelogioFalso } from '../../../test/apoio/relogio-falso';
@@ -42,9 +43,13 @@ type Cenario = {
   assinador: AssinadorXmlFalso;
   sefin: ClienteSefinFalso;
   relogio: RelogioFalso;
+  entrega: EntregaConferenciaFalso;
 };
 
-function montarCenario(sobrescrito: Partial<Pedido> = {}): Cenario {
+function montarCenario(
+  sobrescrito: Partial<Pedido> = {},
+  entrega = new EntregaConferenciaFalso(),
+): Cenario {
   const registro = new RegistroChamadas();
   const repo = new RepositorioPedidosMemoria(registro);
   const montador = new MontadorDpsFalso(registro);
@@ -62,6 +67,7 @@ function montarCenario(sobrescrito: Partial<Pedido> = {}): Cenario {
     assinador,
     sefin,
     relogio,
+    entrega,
     CONFIG,
   );
   return {
@@ -73,6 +79,7 @@ function montarCenario(sobrescrito: Partial<Pedido> = {}): Cenario {
     assinador,
     sefin,
     relogio,
+    entrega,
   };
 }
 
@@ -338,5 +345,65 @@ describe('ProcessarPedido', () => {
       ambiente: 'PRODUCAO_RESTRITA',
       emitidaEm: '2026-12-20T09:59:00-03:00',
     });
+  });
+});
+
+describe('entrega da nota autorizada a Conferencia', () => {
+  it('autorizada no envio: uma entrega com escritorio, cliente e o XML autorizado', async () => {
+    const c = montarCenario();
+    c.sefin.respondeEnvio(AUTORIZADA);
+
+    await executar(c);
+
+    expect(c.entrega.entregas).toEqual([
+      {
+        escritorioId: ESCRITORIO_ID,
+        clienteId: c.repo.todos().find((p) => p.id === ID)?.clienteId,
+        xmlAutorizado: 'xml-autorizado',
+      },
+    ]);
+  });
+
+  it('autorizada pela consulta da INCERTA: entrega o XML vindo da consulta', async () => {
+    const c = montarCenario({ estado: 'INCERTA' });
+    c.sefin.respondeConsulta({
+      existe: true,
+      chaveAcesso: CHAVE,
+      xml: 'xml-consultado',
+    });
+
+    await executar(c);
+
+    expect(c.entrega.entregas).toHaveLength(1);
+    expect(c.entrega.entregas[0]?.xmlAutorizado).toBe('xml-consultado');
+  });
+
+  it('rejeitada: nada e entregue', async () => {
+    const c = montarCenario();
+    c.sefin.respondeEnvio({ tipo: 'REJEITADA', motivos: ['E1'] });
+
+    await executar(c);
+
+    expect(c.entrega.entregas).toHaveLength(0);
+  });
+
+  it('entrega falha: pedido segue AUTORIZADA e o passo nao lanca', async () => {
+    const c = montarCenario({}, new EntregaConferenciaFalso(undefined, true));
+    c.sefin.respondeEnvio(AUTORIZADA);
+
+    await expect(executar(c)).resolves.toBeUndefined();
+
+    expect(pedidoDe(c).estado).toBe('AUTORIZADA');
+    expect(c.entrega.entregas).toHaveLength(0);
+  });
+
+  it('transicao perdida para outra particao: nao entrega (quem venceu entrega)', async () => {
+    const c = montarCenario();
+    c.sefin.respondeEnvio(AUTORIZADA);
+    c.repo.transitar = () => Promise.resolve(false);
+
+    await executar(c);
+
+    expect(c.entrega.entregas).toHaveLength(0);
   });
 });

@@ -8,6 +8,7 @@ import {
 import { AssinadorXmlFalso } from '../../../test/apoio/assinador-xml-falso';
 import { CalculadorHashFalso } from '../../../test/apoio/calculador-hash-falso';
 import { ClienteSefinFalso } from '../../../test/apoio/cliente-sefin-falso';
+import { EntregaConferenciaFalso } from '../../../test/apoio/entrega-conferencia-falsa';
 import { LeitorClienteFalso } from '../../../test/apoio/leitor-cliente-falso';
 import { MontadorDpsFalso } from '../../../test/apoio/montador-dps-falso';
 import { MontadorEventoFalso } from '../../../test/apoio/montador-evento-falso';
@@ -88,6 +89,7 @@ describe('erros do modulo de pedidos nao carregam dados sensiveis', () => {
       new AssinadorXmlFalso(registro),
       sefin,
       new RelogioFalso(AGORA),
+      new EntregaConferenciaFalso(),
       {
         ambiente: 'PRODUCAO_RESTRITA',
         bloqueioMs: 60_000,
