@@ -16,9 +16,14 @@ import { ModuloRequerido } from '../../modulos';
 import { BaixarDocumento } from '../aplicacao/baixar-documento';
 import { ConsultarEmissao } from '../aplicacao/consultar-emissao';
 import { EmitirNfse } from '../aplicacao/emitir-nfse';
+import { SolicitarCancelamento } from '../aplicacao/solicitar-cancelamento';
 import { PedidoNaoEncontrado } from '../dominio/erros';
 import type { TipoDocumento } from '../dominio/portas/repositorio-documentos';
-import { EmitirNfseDto, ListarEmissoesQuery } from './emissoes.dto';
+import {
+  CancelarNfseDto,
+  EmitirNfseDto,
+  ListarEmissoesQuery,
+} from './emissoes.dto';
 import { ErrosDominioFiltro } from './erros-dominio.filtro';
 
 // A identidade do escritorio vem so do token: nada de escritorioId no corpo ou na URL.
@@ -30,6 +35,7 @@ export class EmissoesController {
     private readonly emitir: EmitirNfse,
     private readonly consultar: ConsultarEmissao,
     private readonly baixar: BaixarDocumento,
+    private readonly cancelar: SolicitarCancelamento,
   ) {}
 
   @Post()
@@ -90,6 +96,25 @@ export class EmissoesController {
       clienteId: filtro.clienteId,
       cursor: filtro.cursor,
       limite: filtro.limite,
+    });
+  }
+
+  // Aceita o pedido de cancelamento (202): o evento sai pelo worker, como na emissao.
+  @Post(':id/cancelamento')
+  @HttpCode(202)
+  cancelarNota(
+    @UsuarioAtual() usuario: UsuarioAutenticado,
+    @Param('id') id: string,
+    @Headers('idempotency-key') chave: string | undefined,
+    @Body() dto: CancelarNfseDto,
+  ) {
+    // Chave ausente vira string vazia: o dominio recusa com CHAVE_IDEMPOTENCIA_INVALIDA.
+    return this.cancelar.executar({
+      escritorioId: usuario.escritorioId,
+      pedidoId: id,
+      chaveIdempotencia: chave ?? '',
+      motivoCodigo: dto.motivoCodigo,
+      justificativa: dto.justificativa,
     });
   }
 }

@@ -56,6 +56,12 @@ export class EmitirNfseDto {
   @IsString() @MaxLength(10) competencia!: string;
 }
 
+// Forma basica no DTO (mesmos limites do dominio); o dominio revalida e e a autoridade final.
+export class CancelarNfseDto {
+  @IsIn(['1', '2', '9']) motivoCodigo!: string;
+  @IsString() @Length(15, 255) justificativa!: string;
+}
+
 // Limite fora de 1..100 e erro 400: nunca corta em silencio.
 export class ListarEmissoesQuery {
   @IsOptional() @IsString() @Length(1, 64) clienteId?: string;

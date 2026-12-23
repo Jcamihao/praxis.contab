@@ -72,6 +72,16 @@ const TRADUCOES: Record<string, Traducao> = {
     mensagem: 'Gerador de PDF indisponível neste ambiente.',
     codigo: 'GERADOR_PDF_NAO_CONFIGURADO',
   },
+  CANCELAMENTO_INVALIDO: {
+    status: 400,
+    mensagem: 'Dados do cancelamento inválidos.',
+    codigo: 'VALIDACAO',
+  },
+  PEDIDO_NAO_CANCELAVEL: {
+    status: 409,
+    mensagem: 'Cancelamento indisponível para este pedido.',
+    codigo: 'CONFLITO',
+  },
 };
 const INTERNO = {
   status: 500,

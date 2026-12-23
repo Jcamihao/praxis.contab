@@ -16,7 +16,11 @@ import { ClienteSefinHttp } from './infra/sefin/cliente-sefin-http';
 import { lerCaSefin } from './infra/sefin/ler-ca-sefin';
 import { ClienteSefinNaoConfigurado } from './infra/sefin/cliente-sefin-nao-configurado';
 import { MontadorDpsNacional } from './infra/dps/montador-dps-nacional';
-import { ValidadorXsdNacional } from './infra/dps/validador-xsd-nacional';
+import { MontadorEventoCancelamentoNacional } from './infra/dps/montador-evento-cancelamento';
+import {
+  ESQUEMA_EVENTO,
+  ValidadorXsdNacional,
+} from './infra/dps/validador-xsd-nacional';
 import { ClientesService, ConferenciaModule } from '../conferencia';
 import { LeitorClienteConferencia } from './infra/conferencia/leitor-cliente-conferencia';
 import { ConsultarEmissao } from './aplicacao/consultar-emissao';
@@ -29,6 +33,7 @@ import { RepositorioCertificadosPrisma } from './infra/persistencia/repositorio-
 import { RepositorioPedidosPrisma } from './infra/persistencia/repositorio-pedidos-prisma';
 import { CalculadorHashSha256 } from './infra/hash/calculador-hash-sha256';
 import { SolicitarEmissao } from './aplicacao/solicitar-emissao';
+import { SolicitarCancelamento } from './aplicacao/solicitar-cancelamento';
 import { ProcessarPedido } from './aplicacao/processar-pedido';
 import { LacoEmissao } from './infra/worker/laco-emissao';
 import { CertificadosController } from './http/certificados.controller';
@@ -41,12 +46,14 @@ import {
   LEITOR_CERTIFICADO,
   LEITOR_CLIENTE,
   MONTADOR_DPS,
+  MONTADOR_EVENTO,
   PROVEDOR_CHAVE_MESTRA,
   RELOGIO,
   REPOSITORIO_CERTIFICADOS,
   REPOSITORIO_DOCUMENTOS,
   REPOSITORIO_PEDIDOS,
   VALIDADOR_XSD,
+  VALIDADOR_XSD_EVENTO,
 } from './tokens';
 import type { ProvedorChaveMestra } from './dominio/portas/provedor-chave-mestra';
 import type { CifradorSegredo } from './dominio/portas/cifrador-segredo';
@@ -55,6 +62,7 @@ import type { LeitorCertificado } from './dominio/portas/leitor-certificado';
 import type { LeitorCliente } from './dominio/portas/leitor-cliente';
 import type { Relogio } from './dominio/portas/relogio';
 import type { MontadorDps } from './dominio/portas/montador-dps';
+import type { MontadorEventoCancelamento } from './dominio/portas/montador-evento';
 import type { ValidadorXsd } from './dominio/portas/validador-xsd';
 import type { AssinadorXml } from './dominio/portas/assinador-xml';
 import type { ClienteSefin } from './dominio/portas/cliente-sefin';
@@ -111,8 +119,18 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
       useFactory: (): MontadorDps => new MontadorDpsNacional(),
     },
     {
+      provide: MONTADOR_EVENTO,
+      useFactory: (): MontadorEventoCancelamento =>
+        new MontadorEventoCancelamentoNacional(),
+    },
+    {
       provide: VALIDADOR_XSD,
       useFactory: (): ValidadorXsd => new ValidadorXsdNacional(),
+    },
+    {
+      // Mesmo validador, esquema do evento: a assinatura de eventos usa o mesmo caminho.
+      provide: VALIDADOR_XSD_EVENTO,
+      useFactory: (): ValidadorXsd => new ValidadorXsdNacional(ESQUEMA_EVENTO),
     },
     {
       provide: RELOGIO,
@@ -202,6 +220,19 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
         new EmitirNfse(clientes, solicitar),
     },
     {
+      // Prazo ausente = a Sefin decide (E0822); so limita localmente se a env for definida.
+      provide: SolicitarCancelamento,
+      inject: [REPOSITORIO_PEDIDOS, CALCULADOR_HASH, RELOGIO],
+      useFactory: (
+        pedidos: RepositorioPedidos,
+        hash: CalculadorHash,
+        relogio: Relogio,
+      ) =>
+        new SolicitarCancelamento(pedidos, hash, relogio, {
+          prazoDias: validarEnv().EMISSAO_PRAZO_CANCELAMENTO_DIAS ?? null,
+        }),
+    },
+    {
       provide: ConsultarEmissao,
       inject: [REPOSITORIO_PEDIDOS],
       useFactory: (pedidos: RepositorioPedidos) =>
@@ -233,7 +264,9 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
       inject: [
         REPOSITORIO_PEDIDOS,
         MONTADOR_DPS,
+        MONTADOR_EVENTO,
         VALIDADOR_XSD,
+        VALIDADOR_XSD_EVENTO,
         ASSINADOR_XML,
         CLIENTE_SEFIN,
         RELOGIO,
@@ -241,7 +274,9 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
       useFactory: (
         pedidos: RepositorioPedidos,
         montador: MontadorDps,
+        montadorEvento: MontadorEventoCancelamento,
         validador: ValidadorXsd,
+        validadorEvento: ValidadorXsd,
         assinador: AssinadorXml,
         sefin: ClienteSefin,
         relogio: Relogio,
@@ -249,7 +284,9 @@ function ambienteConfigurado(): 'PRODUCAO' | 'PRODUCAO_RESTRITA' {
         new ProcessarPedido(
           pedidos,
           montador,
+          montadorEvento,
           validador,
+          validadorEvento,
           assinador,
           sefin,
           relogio,

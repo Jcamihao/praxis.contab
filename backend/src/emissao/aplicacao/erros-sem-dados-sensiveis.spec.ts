@@ -10,6 +10,7 @@ import { CalculadorHashFalso } from '../../../test/apoio/calculador-hash-falso';
 import { ClienteSefinFalso } from '../../../test/apoio/cliente-sefin-falso';
 import { LeitorClienteFalso } from '../../../test/apoio/leitor-cliente-falso';
 import { MontadorDpsFalso } from '../../../test/apoio/montador-dps-falso';
+import { MontadorEventoFalso } from '../../../test/apoio/montador-evento-falso';
 import { RegistroChamadas } from '../../../test/apoio/registro-chamadas';
 import { RelogioFalso } from '../../../test/apoio/relogio-falso';
 import { RepositorioCertificadosFalso } from '../../../test/apoio/repositorio-certificados-falso';
@@ -81,7 +82,9 @@ describe('erros do modulo de pedidos nao carregam dados sensiveis', () => {
     const caso = new ProcessarPedido(
       repo,
       montador,
+      new MontadorEventoFalso(new RegistroChamadas()),
       new ValidadorXsdFalso(registro),
+      new ValidadorXsdFalso(new RegistroChamadas()),
       new AssinadorXmlFalso(registro),
       sefin,
       new RelogioFalso(AGORA),
