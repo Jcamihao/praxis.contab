@@ -126,6 +126,38 @@ export function lerXmlNfse(corpo: string): string {
   return decodificarXml(b64);
 }
 
+// NAO VERIFICADO o formato do corpo de GET /nfse/{chave}/eventos: varre o JSON inteiro e
+// decodifica todo campo "*XmlGZipB64", aninhado ou nao. Sem XML legivel devolve string vazia.
+export function lerXmlsDeEvento(corpo: string): string {
+  const xmls: string[] = [];
+  coletarXmls(lerObjeto(corpo), xmls);
+  return xmls.join('\n');
+}
+
+function coletarXmls(valor: unknown, saida: string[]): void {
+  if (Array.isArray(valor)) {
+    for (const item of valor) coletarXmls(item, saida);
+    return;
+  }
+  if (typeof valor !== 'object' || valor === null) return;
+  for (const [nome, item] of Object.entries(valor)) {
+    if (typeof item === 'string' && nome.endsWith('XmlGZipB64')) {
+      saida.push(decodificarXml(item));
+      continue;
+    }
+    coletarXmls(item, saida);
+  }
+}
+
+// O evento registrado traz a chave da NFS-e e a descricao ou o codigo do evento.
+export function eventoCancelamentoConfirmado(
+  xmls: string,
+  chave: string,
+): boolean {
+  if (xmls === '') return false;
+  return xmls.includes(chave) && /101101|Cancelamento de NFS-e/.test(xmls);
+}
+
 function lerSucessoEnvio(corpo: string): RespostaEnvio {
   try {
     const obj = lerObjeto(corpo);

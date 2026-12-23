@@ -14,6 +14,10 @@ export type ResultadoEvento =
 export type ConsultaDps =
   { existe: false } | { existe: true; chaveAcesso: string; xml: string };
 
+// Confirmado = a Sefin tem evento de cancelamento registrado para a chave.
+// Falha de rede/ilegivel lanca erro (como consultarPorDps): sem consulta nao ha confirmacao.
+export type ConsultaEventoCancelamento = { confirmado: boolean };
+
 export interface ClienteSefin {
   enviarDps(
     xmlAssinado: string,
@@ -25,4 +29,8 @@ export interface ClienteSefin {
     xmlAssinado: string,
     c: ContextoCertificado,
   ): Promise<ResultadoEvento>;
+  consultarEventoCancelamento(
+    chaveAcesso: string,
+    c: ContextoCertificado,
+  ): Promise<ConsultaEventoCancelamento>;
 }

@@ -11,6 +11,8 @@ import {
   interpretarRespostaEvento,
   lerChaveDps,
   lerXmlNfse,
+  lerXmlsDeEvento,
+  eventoCancelamentoConfirmado,
   montarCorpoEnvio,
   montarCorpoEvento,
   validarChaveAcesso,
@@ -191,5 +193,48 @@ describe('leitura de consulta', () => {
 
   it('lerXmlNfse com corpo sem campo lanca resposta ilegivel', () => {
     expect(() => lerXmlNfse('{}')).toThrow(RespostaIlegivel);
+  });
+});
+
+describe('consulta de eventos (campos nao verificados)', () => {
+  it('decodifica campos XmlGZipB64 aninhados', () => {
+    const corpo = JSON.stringify({
+      eventos: [{ eventoXmlGZipB64: codificarXml('<a/>') }],
+      outro: { x: [{ dpsXmlGZipB64: codificarXml('<b/>') }] },
+    });
+    expect(lerXmlsDeEvento(corpo).split('\n')).toEqual(['<a/>', '<b/>']);
+  });
+
+  it('sem campo XmlGZipB64 devolve vazio (sem confirmacao)', () => {
+    expect(lerXmlsDeEvento('{}')).toBe('');
+    expect(lerXmlsDeEvento('{"eventos":[]}')).toBe('');
+  });
+
+  it('campo XmlGZipB64 corrompido lanca ilegivel (nunca confirma as cegas)', () => {
+    const corpo = JSON.stringify({ eventoXmlGZipB64: 'nao-e-base64!!' });
+    expect(() => lerXmlsDeEvento(corpo)).toThrow(RespostaIlegivel);
+  });
+
+  it('confirma quando o XML traz a chave e o evento 101101', () => {
+    const xmls = `<evento><chNFSe>${CHAVE}</chNFSe><e101101/></evento>`;
+    expect(eventoCancelamentoConfirmado(xmls, CHAVE)).toBe(true);
+  });
+
+  it('confirma tambem pela descricao de cancelamento', () => {
+    const xmls = `<evento><chNFSe>${CHAVE}</chNFSe><xDesc>Cancelamento de NFS-e</xDesc></evento>`;
+    expect(eventoCancelamentoConfirmado(xmls, CHAVE)).toBe(true);
+  });
+
+  it('sem a chave ou sem marca de cancelamento nao confirma', () => {
+    expect(eventoCancelamentoConfirmado('<e101101/>', CHAVE)).toBe(false);
+    expect(
+      eventoCancelamentoConfirmado(`<chNFSe>${CHAVE}</chNFSe>`, CHAVE),
+    ).toBe(false);
+    expect(eventoCancelamentoConfirmado('', CHAVE)).toBe(false);
+  });
+
+  it('chave de outra nota nao confirma a desta', () => {
+    const xmls = '<evento><chNFSe>OUTRA123</chNFSe><e101101/></evento>';
+    expect(eventoCancelamentoConfirmado(xmls, CHAVE)).toBe(false);
   });
 });
