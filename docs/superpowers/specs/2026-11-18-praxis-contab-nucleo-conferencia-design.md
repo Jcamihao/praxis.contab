@@ -183,7 +183,7 @@ Execução com subagentes (regra do dono): dev com haiku, revisão e correção 
 
 ## 15. Fase 2: módulo `emissao` (versão própria inspirada no Corvo)
 
-**Decisão do dono (2026-12-05):** o praxis.contab ganha um módulo de emissão de notas fiscais, construído por nós, inspirado no Corvo NFS-e (<https://github.com/corvo-technology/corvo-nfse>). Pesquisa em `docs/pesquisa-corvo-nfse.md`. **Estado: só planejado.** Falta o brainstorming e a spec própria do módulo antes de qualquer plano de tarefas; esta seção fixa a direção e o que já se sabe.
+**Decisão do dono (2026-12-05):** o praxis.contab ganha um módulo de emissão de notas fiscais, construído por nós, inspirado no Corvo NFS-e (<https://github.com/corvo-technology/corvo-nfse>). Pesquisa em `docs/pesquisa-corvo-nfse.md`. **Estado (atualizado em 2026-12-23):** spec própria aprovada (`2026-12-09-praxis-contab-emissao-design.md`) e plano executado: Tarefas 0 a 9 prontas em `develop` (cofre A1, DPS 1.02, cliente da Sefin, fila, API, documentos, cancelamento, entrega à Conferência) e revisão final da Fase 2 concluída em 2026-12-23. Falta a Tarefa 10 Step 1 (ensaio em produção restrita com o certificado de teste do dono) e a Tarefa 6b (cálculo pré-emissão de IBS/CBS, bloqueada pela decisão 6 em `docs/PROMPT-TELAS.md`). Detalhes e pendências: `docs/HANDOFF.md`.
 
 **Regra de licença (decisiva):** o Corvo é AGPL-3.0. Não copiamos código nem texto dele. Reescrevemos a partir de fontes oficiais (manual e XSDs da NFS-e nacional, calculadoras da Receita em MIT) e podemos depender do `open-nfse` (MIT), se a avaliação aprovar.
 
